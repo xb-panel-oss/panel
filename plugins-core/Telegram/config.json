@@ -1,0 +1,108 @@
+{
+    "name": "Telegram Bot 集成",
+    "code": "telegram",
+    "version": "1.0.1",
+    "description": "Telegram Bot 消息处理和命令系统",
+    "author": "XBoard Team",
+    "require": {
+        "xboard": ">=1.0.0"
+    },
+    "config": {
+        "enable_ticket_notify": {
+            "type": "boolean",
+            "default": true,
+            "label": "开启工单通知",
+            "description": "是否开启工单创建和回复的 Telegram 通知功能"
+        },
+        "enable_payment_notify": {
+            "type": "boolean",
+            "default": true,
+            "label": "开启支付通知",
+            "description": "是否开启支付成功的 Telegram 通知功能"
+        },
+        "enable_expire_remind": {
+            "type": "boolean",
+            "default": true,
+            "label": "开启用户到期提醒",
+            "description": "给已绑定 Telegram 的用户发送套餐到期提醒：提前 N 天一次、到期前 24 小时一次（用户关闭「到期提醒」则不发）"
+        },
+        "expire_remind_days": {
+            "type": "string",
+            "default": "3",
+            "label": "提前几天提醒",
+            "description": "填 0 表示只在到期前 24 小时提醒；最多 30"
+        },
+        "start_welcome_title": {
+            "type": "string",
+            "default": "🎉 欢迎使用 XBoard Telegram Bot！",
+            "label": "欢迎标题",
+            "description": "/start 命令显示的欢迎标题"
+        },
+        "start_bot_description": {
+            "type": "text",
+            "default": "🤖 我是您的专属助手，可以帮助您：\\n• 绑定您的 XBoard 账号\\n• 查看流量使用情况\\n• 获取最新订阅链接\\n• 管理账号绑定状态",
+            "label": "机器人描述",
+            "description": "/start 命令显示的机器人功能介绍"
+        },
+        "start_bind_guide": {
+            "type": "text",
+            "default": "🔗 请先绑定您的 XBoard 账号：\\n1. 登录您的 XBoard 账户\\n2. 复制您的订阅链接\\n3. 发送 /bind + 订阅链接",
+            "label": "绑定指导",
+            "description": "未绑定用户显示的绑定指导文本"
+        },
+        "start_unbind_guide": {
+            "type": "text",
+            "default": "📋 可用命令：\\n/traffic - 查看流量使用情况\\n/getlatesturl - 获取订阅链接\\n/unbind - 解绑账号",
+            "label": "已绑定用户命令列表",
+            "description": "已绑定用户显示的命令列表"
+        },
+        "start_bind_commands": {
+            "type": "text",
+            "default": "📋 可用命令：\\n/bind [订阅链接] - 绑定账号",
+            "label": "未绑定用户命令列表",
+            "description": "未绑定用户显示的命令列表"
+        },
+        "start_footer": {
+            "type": "text",
+            "default": "💡 提示：所有命令都需要在私聊中使用",
+            "label": "底部提示",
+            "description": "/start 命令底部的提示信息"
+        },
+        "help_text": {
+            "type": "text",
+            "default": "请使用以下命令：\\n/bind - 绑定账号\\n/traffic - 查看流量\\n/getlatesturl - 获取最新链接",
+            "label": "帮助文本",
+            "description": "未知命令时显示的帮助文本"
+        },
+        "group_welcome_enable": {
+            "type": "boolean",
+            "default": true,
+            "label": "群入群欢迎",
+            "description": "新人入群时删除系统提示并发送欢迎语（频道链接+绑定引导）。需要机器人是群管理员"
+        },
+        "group_anti_ad_enable": {
+            "type": "boolean",
+            "default": true,
+            "label": "群防广告",
+            "description": "非管理员发链接/@他人/转发消息自动删除，1 小时内违规 3 次禁言 1 小时。需要机器人是群管理员（删除消息+封禁用户权限）"
+        },
+        "group_keyword_enable": {
+            "type": "boolean",
+            "default": true,
+            "label": "群关键词自动回复",
+            "description": "群里问续费/价格/连不上/教程等自动回复对应答案（同一人同一类 10 分钟只回一次）"
+        },
+        "group_antiflood_enable": {
+            "type": "boolean",
+            "default": true,
+            "label": "群防刷屏",
+            "description": "同一人 10 秒内连发 5 条自动禁言 5 分钟。需要机器人是群管理员（封禁用户权限）"
+        },
+        "group_join_verify_enable": {
+            "type": "boolean",
+            "default": true,
+            "label": "群入群验证",
+            "description": "新人入群先禁言，私聊机器人发送有效订阅链接（/bind + 链接或直接发链接）验证通过后自动解禁；已绑定有效套餐和管理员免验证；24 小时未验证自动移出（可重新加入）。需要机器人是群管理员（删除消息+封禁用户权限，禁言也靠封禁权限）"
+        }
+    }
+}

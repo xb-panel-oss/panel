@@ -1,0 +1,8 @@
+shadowsocks=shadowsocks.example.com:8388,method=aes-128-gcm,password=11111111-2222-3333-4444-555555555555,fast-open=true,udp-relay=true,tag=剩余流量：97 GB
+shadowsocks=shadowsocks.example.com:8388,method=aes-128-gcm,password=11111111-2222-3333-4444-555555555555,fast-open=true,udp-relay=true,tag=距离下次重置剩余：N 天
+shadowsocks=shadowsocks.example.com:8388,method=aes-128-gcm,password=11111111-2222-3333-4444-555555555555,fast-open=true,udp-relay=true,tag=套餐到期：2100-01-01
+shadowsocks=shadowsocks.example.com:8388,method=aes-128-gcm,password=11111111-2222-3333-4444-555555555555,fast-open=true,udp-relay=true,tag=shadowsocks-node
+vmess=vmess.example.com:10086,method=chacha20-poly1305,password=11111111-2222-3333-4444-555555555555,obfs=wss,obfs-uri=/ws,tls-verification=true,obfs-host=cdn.example.com,fast-open=true,udp-relay=true,tag=vmess-node
+vless=vless.example.com:443,method=none,password=11111111-2222-3333-4444-555555555555,obfs=over-tls,reality-base64-pubkey=pubkey,reality-hex-shortid=abcd,obfs-host=www.example.com,vless-flow=xtls-rprx-vision,fast-open=true,udp-relay=true,tag=vless-node
+trojan=trojan.example.com:8443,password=11111111-2222-3333-4444-555555555555,tls-verification=true,fast-open=true,udp-relay=true,tag=trojan-node
+anytls=anytls.example.com:9445,password=11111111-2222-3333-4444-555555555555,udp-relay=true,tag=anytls-node,over-tls=true,tls-verification=true,tls-host=anytls.example.com

@@ -1,0 +1,7 @@
+剩余流量：97 GB=Shadowsocks,shadowsocks.example.com,8388,aes-128-gcm,11111111-2222-3333-4444-555555555555,fast-open=false,udp=true
+距离下次重置剩余：N 天=Shadowsocks,shadowsocks.example.com,8388,aes-128-gcm,11111111-2222-3333-4444-555555555555,fast-open=false,udp=true
+套餐到期：2100-01-01=Shadowsocks,shadowsocks.example.com,8388,aes-128-gcm,11111111-2222-3333-4444-555555555555,fast-open=false,udp=true
+shadowsocks-node=Shadowsocks,shadowsocks.example.com,8388,aes-128-gcm,11111111-2222-3333-4444-555555555555,fast-open=false,udp=true
+vmess-node=vmess,vmess.example.com,10086,auto,11111111-2222-3333-4444-555555555555,fast-open=false,udp=true,alterId=0,over-tls=true,transport=ws,path=/ws,host=cdn.example.com
+vless-node=VLESS,vless.example.com,443,11111111-2222-3333-4444-555555555555,alterId=0,udp=true,flow=xtls-rprx-vision,over-tls=true,skip-cert-verify=false,sni=www.example.com,public-key=pubkey,short-id=abcd,transport=tcp
+anytls-node=anytls,anytls.example.com,9445,11111111-2222-3333-4444-555555555555,udp=true,sni=anytls.example.com

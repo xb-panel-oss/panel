@@ -1,0 +1,165 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+  # 供 docker-publish 调用：测试和静态检查通过后才构建发布镜像
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PHP_VERSION: "8.2"
+  PHP_EXTENSIONS: mbstring, intl, bcmath, gd, zip, sodium, pdo_sqlite, redis, pcntl, posix, sockets, fileinfo
+
+jobs:
+  phpunit:
+    name: PHPUnit
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        # 用 AWS 公共镜像库的官方 redis 镜像，避开 Docker Hub 拉取限流/认证故障
+        image: public.ecr.aws/docker/library/redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6379
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: ${{ env.PHP_EXTENSIONS }}
+          coverage: none
+
+      - name: 获取 Composer 缓存目录
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-${{ env.PHP_VERSION }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-${{ env.PHP_VERSION }}-
+
+      - name: 安装依赖
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: 准备测试环境
+        run: |
+          cp .env.example .env
+          touch database/testing.sqlite
+
+      - name: 运行 PHPUnit
+        run: vendor/bin/phpunit
+
+  phpstan:
+    name: PHPStan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: ${{ env.PHP_EXTENSIONS }}
+          coverage: none
+
+      - name: 获取 Composer 缓存目录
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-${{ env.PHP_VERSION }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-${{ env.PHP_VERSION }}-
+
+      - name: 安装依赖
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: 运行 PHPStan
+        run: vendor/bin/phpstan analyse --memory-limit=2G --no-progress --error-format=github
+
+  theme-js:
+    name: 前端 JS 检查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci --no-audit --no-fund
+
+      # 拦截调用了未定义函数/变量的情况（如 PR #15 误删 isMobileLike 导致支付失败）
+      - name: 运行 ESLint（no-undef）
+        run: npm run lint:theme
+
+      # 用 jsdom 跑用户端页面：脚本/CSS 能解析、首页、下单、公告、导出订阅等关键流程
+      - name: 运行主题测试
+        run: npm run test:theme
+
+  admin-ui:
+    name: 新版后台检查
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin-ui
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: admin-ui/package-lock.json
+
+      - name: 安装依赖
+        run: npm ci --no-audit --no-fund
+
+      # TypeScript 会拦截未定义的函数/变量、字段名写错等问题
+      - name: 类型检查
+        run: npm run typecheck
+
+      - name: ESLint
+        run: npm run lint
+
+      # 构建产物提交在 public/assets/admin-next，服务器部署不跑 Node；这里确认产物与源码一致
+      - name: 构建并确认产物已提交
+        run: |
+          npm run build
+          if [ -n "$(git status --porcelain -- ../public/assets/admin-next)" ]; then
+            git status --porcelain -- ../public/assets/admin-next
+            echo "::error::public/assets/admin-next 与源码不一致：请在 admin-ui 目录运行 npm run build 并提交产物"
+            exit 1
+          fi
+
+      - name: 安装 Playwright 浏览器
+        run: npx playwright install --with-deps chromium
+
+      - name: 冒烟测试
+        run: npm run test:e2e -- --trace off
+
+      - name: 上传测试报告
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-ui-playwright-report
+          path: admin-ui/playwright-report
+          retention-days: 7

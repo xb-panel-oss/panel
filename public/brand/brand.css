@@ -1,0 +1,19 @@
+/* 星屿 StarLink 品牌 logo（2026-12-17 新 logo）
+ * 商城前台、登录注册页、访客落地页里原来用 ✦ 字符（或主题自画图标）占位的品牌方块，统一换成正式 logo。
+ * 独立成文件、只靠类名覆盖，主题怎么改配色和结构都不用再动这里。
+ *   .sl-brand-mark    前台侧栏 / 顶栏、落地页（新版）
+ *   .sl-brand > i     落地页（旧版结构）
+ *   .sl-auth-logo     登录注册页
+ */
+.sl-brand-mark,
+.sl-brand > i,
+.sl-auth-logo {
+  background: url("/brand/logo-blue-128.png") center / cover no-repeat !important;
+  color: transparent !important;
+  font-size: 0 !important;
+  overflow: hidden;
+}
+.sl-brand-mark > *,
+.sl-auth-logo > * {
+  display: none !important;
+}

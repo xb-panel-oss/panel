@@ -1,0 +1,117 @@
+name: 同步代码
+
+# 定时把私有开发仓库 master 的代码同步到本仓库（不带历史），同步后触发镜像构建；
+# clients/speedtest 有变化时再触发测速客户端构建。
+# 需要的 secret：SOURCE_DEPLOY_KEY（私有仓库的只读部署密钥）、SYNC_BLOCKLIST（拦截关键词）；变量：SOURCE_REPO（如 owner/name）。
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      force_build:
+        description: "没有新代码也重新构建镜像"
+        type: boolean
+        default: false
+
+concurrency:
+  group: sync
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: 拉取私有仓库
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.SOURCE_REPO }}
+          ref: master
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          path: _src
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: 比对版本
+        id: ver
+        run: |
+          set -e
+          SRC=$(git -C _src rev-parse --short=7 HEAD)
+          LAST=$(cat .github/sync-source 2>/dev/null || true)
+          echo "src=$SRC" >> "$GITHUB_OUTPUT"
+          echo "last=$LAST" >> "$GITHUB_OUTPUT"
+          echo "来源 $SRC，上次 $LAST"
+
+      - name: 复制代码
+        if: steps.ver.outputs.src != steps.ver.outputs.last
+        run: |
+          set -e
+          ADMIN_SHA=$(git -C _src ls-tree HEAD public/assets/admin | awk '{print $3}')
+          rsync -a --delete \
+            --exclude '/.git' --exclude '/.github' --exclude '/_src' \
+            --exclude '/.claude' --exclude '/public/assets/admin' \
+            --exclude 'dump.rdb' --exclude '.env' --exclude '*.sqlite' --exclude '*.sql' \
+            _src/ ./
+          rm -rf _src
+          git add -A
+          # 后台旧版前端是子模块，单独登记指针
+          if [ -n "$ADMIN_SHA" ]; then
+            git update-index --add --cacheinfo 160000,"$ADMIN_SHA",public/assets/admin
+          fi
+          echo "${{ steps.ver.outputs.src }}" > .github/sync-source
+          git add .github/sync-source
+
+      - name: 敏感内容检查
+        if: steps.ver.outputs.src != steps.ver.outputs.last
+        env:
+          SYNC_BLOCKLIST: ${{ secrets.SYNC_BLOCKLIST }}
+        run: |
+          set -e
+          FILES=$(git diff --cached --name-only --diff-filter=AM)
+          [ -z "$FILES" ] && exit 0
+          BAD=0
+          # 文件名
+          if echo "$FILES" | grep -E '(^|/)(\.env(\..+)?|id_rsa[^/]*|[^/]+\.(pem|key|p12|jks|keystore|sqlite|sql|rdb))$' | grep -v '^\.env\.example$'; then
+            echo "::error::出现不该公开的文件类型"; BAD=1
+          fi
+          # 内容：通用的私钥和令牌格式，加上 secret SYNC_BLOCKLIST 里的私有关键词（正则，| 分隔，不写在公开文件里）
+          PATTERN='-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----[A-Za-z0-9+/]|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|[0-9]{8,10}:AA[A-Za-z0-9_-]{30,}|t\.me/\+[A-Za-z0-9_-]{6,}|t\.me/joinchat/'
+          if [ -n "$SYNC_BLOCKLIST" ]; then PATTERN="$PATTERN|$SYNC_BLOCKLIST"; fi
+          # 只打印文件名，不把命中的内容打进公开日志
+          HITS=$(echo "$FILES" | tr '\n' '\0' | xargs -0 -r grep -l -s -I -i -E -e "$PATTERN" -- || true)
+          if [ -n "$HITS" ]; then
+            echo "$HITS"
+            echo "::error::上面这些文件里有不该公开的内容，本次不同步"; BAD=1
+          fi
+          exit $BAD
+
+      - name: 提交并推送
+        id: push
+        if: steps.ver.outputs.src != steps.ver.outputs.last
+        run: |
+          set -e
+          CHANGED_CLIENT=0
+          if git diff --cached --name-only | grep -q '^clients/speedtest/'; then CHANGED_CLIENT=1; fi
+          echo "client=$CHANGED_CLIENT" >> "$GITHUB_OUTPUT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "同步 ${{ steps.ver.outputs.src }}"
+          git push origin HEAD:master
+
+      - name: 触发构建
+        if: steps.ver.outputs.src != steps.ver.outputs.last || inputs.force_build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          gh workflow run docker-publish.yml --repo "$GITHUB_REPOSITORY" --ref master -f source_sha="${{ steps.ver.outputs.src }}"
+          if [ "${{ steps.push.outputs.client }}" = "1" ]; then
+            gh workflow run speedtest-client.yml --repo "$GITHUB_REPOSITORY" --ref master
+          fi

@@ -1,0 +1,16 @@
+{
+  "scripts": {
+    "preview:theme": "node scripts/preview-theme.mjs",
+    "test:theme": "node --test tests/Theme/theme.test.cjs",
+    "lint:theme": "eslint \"theme/*/assets/**/*.js\" \"theme/*/env*.js\""
+  },
+  "devDependencies": {
+    "css-tree": "^3.2.1",
+    "eslint": "^9.39.5",
+    "globals": "^16.5.0",
+    "jsdom": "^29.1.1"
+  },
+  "dependencies": {
+    "chokidar": "^4.0.3"
+  }
+}

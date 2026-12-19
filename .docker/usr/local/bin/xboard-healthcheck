@@ -1,0 +1,24 @@
+#!/bin/sh
+# Docker HEALTHCHECK：按容器角色检查对外 HTTP 是否可用。
+# - 启用 Caddy（默认一体化部署）：检查 Caddy 端口
+# - 只启用 Web（拆分部署的 web 容器）：检查 Octane 端口
+# - 其他角色（horizon、ws-server）：没有 HTTP 入口，交给 supervisor 自行拉起，直接视为健康
+set -e
+
+is_true() {
+  case "$1" in
+    true|TRUE|1|yes) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+if is_true "${ENABLE_CADDY:-true}"; then
+  port="${CADDY_LISTEN_PORT:-7001}"
+elif is_true "${ENABLE_WEB:-true}"; then
+  port="${OCTANE_PORT:-7001}"
+else
+  exit 0
+fi
+
+# 只要服务能返回 HTTP 响应（任意状态码）即视为存活，避免未安装、主题异常等返回 4xx/5xx 时容器被反复判为不健康。
+wget -q -T 5 -S -O /dev/null "http://127.0.0.1:${port}/" 2>&1 | grep -q "HTTP/" 
