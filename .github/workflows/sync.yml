@@ -2,7 +2,7 @@ name: 同步代码
 
 # 定时把私有开发仓库 master 的代码同步到本仓库（不带历史），同步后触发镜像构建；
 # clients/speedtest 有变化时再触发测速客户端构建。
-# 需要的 secret：SOURCE_DEPLOY_KEY（私有仓库的只读部署密钥）、SYNC_BLOCKLIST（拦截关键词）；变量：SOURCE_REPO（如 owner/name）。
+# 需要的 secret：SOURCE_DEPLOY_KEY（私有仓库的只读部署密钥）、SYNC_BLOCKLIST（拦截关键词）、SOURCE_REPO（私有仓库 owner/name，放 secret 里避免出现在公开日志）。
 on:
   schedule:
     - cron: "*/15 * * * *"
@@ -32,7 +32,7 @@ jobs:
       - name: 拉取私有仓库
         uses: actions/checkout@v4
         with:
-          repository: ${{ vars.SOURCE_REPO }}
+          repository: ${{ secrets.SOURCE_REPO }}
           ref: master
           ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
           path: _src
