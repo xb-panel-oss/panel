@@ -12,6 +12,7 @@ use App\Models\StatUser;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\RechargeService;
+use App\Services\ServerService;
 use App\Services\StatisticalService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -420,6 +421,8 @@ class StatController extends Controller
                 'userGrowth' => $userGrowth,
                 'onlineUsers' => $onlineUsers,
                 'onlineDevices' => $onlineDevices,
+                // 节点最近一次上报在线 IP 的时间；为 null 或太久以前说明节点没报设备，设备数不可信
+                'devicesReportedAt' => ($reportedAt = Cache::get(ServerService::ALIVE_REPORTED_AT_KEY)) ? (int) $reportedAt : null,
 
                 // 工单相关
                 'ticketPendingTotal' => $ticketPendingTotal,

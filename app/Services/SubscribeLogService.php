@@ -63,6 +63,82 @@ class SubscribeLogService
         return mb_substr(strtok($ua, '/ ') ?: $ua, 0, 32);
     }
 
+    public const DEVICE_DAYS = 7;
+
+    /**
+     * 订阅设备指纹：去掉 UA 里的版本号，客户端升级不会被算成新设备。
+     * 同一款客户端装在两台同型号设备上 UA 完全相同，会合并成一个，所以这是「至少几台」的估计。
+     */
+    public static function deviceKey(?string $ua, ?string $client): string
+    {
+        $ua = strtolower(trim((string) $ua));
+        if ($ua === '') {
+            return 'client:' . strtolower((string) $client);
+        }
+        $ua = preg_replace('/\d+(?:[._]\d+)*/', '#', $ua) ?? $ua;
+        return preg_replace('/\s+/', ' ', $ua) ?? $ua;
+    }
+
+    /**
+     * 批量统计用户近 N 天用订阅的设备数（按去掉版本号的 UA 去重）。
+     * 返回 [userId => int]，没有记录的用户不在结果里。
+     */
+    public static function deviceCounts(array $userIds, int $days = self::DEVICE_DAYS): array
+    {
+        $userIds = array_values(array_unique(array_map('intval', $userIds)));
+        if (empty($userIds)) {
+            return [];
+        }
+        $rows = SubscribeLog::whereIn('user_id', $userIds)
+            ->where('created_at', '>=', time() - $days * 86400)
+            ->toBase()
+            ->select('user_id', 'ua', 'client')
+            ->distinct()
+            ->get();
+        $keys = [];
+        foreach ($rows as $row) {
+            $keys[(int) $row->user_id][self::deviceKey($row->ua, $row->client)] = true;
+        }
+        return array_map('count', $keys);
+    }
+
+    /**
+     * 某个用户近 N 天用订阅的设备明细：每台设备的客户端、最后一次拉取的 IP 和时间、拉取次数。
+     */
+    public static function devicesForUser(int $userId, int $days = self::DEVICE_DAYS): array
+    {
+        $logs = SubscribeLog::where('user_id', $userId)
+            ->where('created_at', '>=', time() - $days * 86400)
+            ->orderByDesc('id')
+            ->limit(2000)
+            ->get();
+        $devices = [];
+        foreach ($logs as $log) {
+            $key = self::deviceKey($log->ua, $log->client);
+            if (!isset($devices[$key])) {
+                $devices[$key] = [
+                    'client' => $log->client,
+                    'ua' => $log->ua,
+                    'last_ip' => $log->ip,
+                    'region' => IpRegionService::lookup($log->ip),
+                    'last_at' => (int) $log->getRawOriginal('created_at'),
+                    'first_at' => (int) $log->getRawOriginal('created_at'),
+                    'pulls' => 0,
+                    'ips' => [],
+                ];
+            }
+            $devices[$key]['pulls']++;
+            $devices[$key]['first_at'] = (int) $log->getRawOriginal('created_at');
+            if ($log->ip !== null && count($devices[$key]['ips']) < 10) {
+                $devices[$key]['ips'][$log->ip] = true;
+            }
+        }
+        return array_values(array_map(function ($d) {
+            $d['ips'] = count($d['ips']);
+            return $d;
+        }, $devices));
+    }
+
     /** 某个用户最近的拉取记录 + 汇总 */
     public static function forUser(int $userId, int $limit = 50): array
     {
@@ -73,6 +149,7 @@ class SubscribeLogService
         return [
             'ips_24h' => $ips24h,
             'ips_7d' => $ips7d,
+            'devices' => self::devicesForUser($userId),
             'list' => $rows->map(fn ($log) => [
                 'id' => $log->id,
                 'ip' => $log->ip,

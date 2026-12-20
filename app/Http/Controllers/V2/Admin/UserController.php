@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Models\UserTag;
 use App\Services\UserTagService;
 use App\Services\BalanceLogService;
+use App\Services\DeviceStateService;
 use App\Services\SubscribeLogService;
 use App\Services\AuthService;
 use App\Services\NodeSyncService;
@@ -233,10 +234,15 @@ class UserController extends Controller
         $users = $userModel->orderBy('id', 'desc')
             ->paginate($pageSize, ['*'], 'page', $current);
 
-        $tags = UserTagService::forUsers($users->getCollection()->pluck('id')->map(fn ($id) => (int) $id)->all());
-        $users->getCollection()->transform(function ($user) use ($tags): array {
+        $pageIds = $users->getCollection()->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $tags = UserTagService::forUsers($pageIds);
+        $subDevices = SubscribeLogService::deviceCounts($pageIds);
+        $onlineIps = app(DeviceStateService::class)->getUsersDevices($pageIds);
+        $users->getCollection()->transform(function ($user) use ($tags, $subDevices, $onlineIps): array {
             $row = self::transformUserData($user);
             $row['tags'] = $tags[$user->id] ?? [];
+            $row['subscribe_devices'] = $subDevices[$user->id] ?? 0;
+            $row['online_ips'] = $onlineIps[$user->id] ?? [];
             return $row;
         });
 
@@ -264,7 +270,10 @@ class UserController extends Controller
         $user = User::find($request->input('id'))->load('invite_user');
         $user = HookManager::filter('admin.user.detail', $user, $request);
         $data = $user instanceof User ? $user->toArray() : (array) $user;
-        $data['tags'] = UserTagService::forUsers([(int) $request->input('id')])[(int) $request->input('id')] ?? [];
+        $id = (int) $request->input('id');
+        $data['tags'] = UserTagService::forUsers([$id])[$id] ?? [];
+        $data['subscribe_devices'] = SubscribeLogService::deviceCounts([$id])[$id] ?? 0;
+        $data['online_ips'] = app(DeviceStateService::class)->getUsersDevices([$id])[$id] ?? [];
         return $this->success($data);
     }
 

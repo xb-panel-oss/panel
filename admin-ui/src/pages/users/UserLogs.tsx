@@ -40,6 +40,7 @@ export function UserBalanceLog({ userId, email }: { userId: number; email: strin
 interface SubscribeData {
   ips_24h: number;
   ips_7d: number;
+  devices?: Array<{ client: string | null; ua: string | null; last_ip: string | null; region: string | null; last_at: number; first_at: number; pulls: number; ips: number }>;
   list: Array<{ id: number; ip: string | null; region: string | null; client: string | null; ua: string | null; created_at: number }>;
 }
 
@@ -56,6 +57,18 @@ function SubscribePulls({ userId }: { userId: number }) {
           {warn ? '24 小时内有 5 个以上不同 IP 拉取订阅，订阅链接可能被分享或泄露。可以在「概览」里重置订阅链接。' : '同一 IP 和客户端 10 分钟内只记一次，记录保留 90 天。'}
         </p>
       </div>
+      <div className="section-title" style={{ marginTop: 4 }}>近 7 天使用的设备（{data.devices?.length ?? 0} 台）</div>
+      <DataTable
+        rows={data.devices ?? []}
+        rowKey={(r) => `${r.client}|${r.ua}|${r.first_at}`}
+        empty={<Empty title="近 7 天没有设备拉取订阅" icon={<Download size={22} />} />}
+        columns={[
+          { key: 'client', title: '客户端', primary: true, render: (r) => <span className="stack" style={{ gap: 2 }}><span>{r.client ?? '未知'}</span><span className="cell-sub ellipsis" style={{ maxWidth: 200 }} title={r.ua ?? ''}>{r.ua ?? ''}</span></span> },
+          { key: 'ip', title: '最近 IP', render: (r) => <span className="stack" style={{ gap: 2 }}><span className="mono">{r.last_ip ?? '-'}</span><span className="cell-sub">{[r.region, r.ips > 1 ? `共 ${r.ips >= 10 ? '10+' : r.ips} 个 IP` : null].filter(Boolean).join(' · ')}</span></span> },
+          { key: 'time', title: '最后使用', render: (r) => <span className="nowrap muted" title={`首次 ${formatDate(r.first_at)}，拉取 ${r.pulls} 次`}>{formatRelative(r.last_at)}</span> },
+        ]}
+      />
+      <div className="section-title" style={{ marginTop: 16 }}>拉取记录</div>
       <DataTable
         rows={data.list}
         rowKey={(r) => r.id}

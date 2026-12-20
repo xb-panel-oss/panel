@@ -112,6 +112,30 @@ class BalanceSubscribeTest extends TestCase
         $this->assertSame([], SubscribeLogService::suspicious(24, 7));
     }
 
+    public function test_subscribe_devices_are_counted_by_client_ignoring_version(): void
+    {
+        $user = $this->user();
+        $other = $this->user();
+        $req = fn (string $ip, string $ua) => Request::create('/s/x', 'GET', [], [], [], ['REMOTE_ADDR' => $ip, 'HTTP_USER_AGENT' => $ua]);
+
+        SubscribeLogService::record($user, $req('203.0.113.1', 'clash-verge/v2.0.3'));
+        SubscribeLogService::record($user, $req('198.51.100.9', 'clash-verge/v2.1.0')); // 升级 + 换 IP，仍是同一台
+        SubscribeLogService::record($user, $req('203.0.113.1', 'Shadowrocket/2070 CFNetwork/1498.700.2 Darwin/23.6.0'));
+        SubscribeLogService::record($other, $req('203.0.113.5', 'ClashMetaForAndroid/2.11.5.Meta'));
+        // 8 天前的记录不算
+        SubscribeLog::create(['user_id' => $user->id, 'ip' => '192.0.2.1', 'ua' => 'Hiddify/1.0', 'client' => 'Hiddify', 'created_at' => time() - 8 * 86400]);
+
+        $counts = SubscribeLogService::deviceCounts([$user->id, $other->id, 999999]);
+        $this->assertSame([$user->id => 2, $other->id => 1], $counts);
+
+        $devices = SubscribeLogService::forUser($user->id)['devices'];
+        $this->assertCount(2, $devices);
+        $clash = collect($devices)->firstWhere('client', 'Clash Verge');
+        $this->assertSame('198.51.100.9', $clash['last_ip']);
+        $this->assertSame(2, $clash['pulls']);
+        $this->assertSame(2, $clash['ips']);
+    }
+
     private function plan(array $prices): Plan
     {
         return Plan::create([

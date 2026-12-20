@@ -17,7 +17,7 @@ interface Stats {
   currentMonthIncome: number; lastMonthIncome: number; monthIncomeGrowth: number; lastMonthIncomeGrowth: number;
   currentMonthCommissionPayout: number; lastMonthCommissionPayout: number; commissionGrowth: number; commissionPendingTotal: number;
   currentMonthNewUsers: number; totalUsers: number; activeUsers: number; userGrowth: number;
-  onlineUsers: number; onlineDevices: number; ticketPendingTotal: number; onlineNodes: number;
+  onlineUsers: number; onlineDevices: number; devicesReportedAt?: number | null; ticketPendingTotal: number; onlineNodes: number;
   todayTraffic: Traffic; monthTraffic: Traffic; totalTraffic: Traffic;
 }
 interface OrderStat { date: string; paid_total: number; paid_count: number; commission_total: number; commission_count: number }
@@ -289,7 +289,7 @@ export default function DashboardPage() {
               icon={<Wifi size={19} />}
               label="在线用户"
               value={s.onlineUsers}
-              sub={<><span className="pill pill-neutral">{s.onlineDevices} 台设备</span><span>{s.onlineNodes} 个节点在线</span></>}
+              sub={<><DevicePill count={s.onlineDevices} reportedAt={s.devicesReportedAt} /><span>{s.onlineNodes} 个节点在线</span></>}
             />
           </div>
           <div className="dash-grid">
@@ -306,5 +306,19 @@ export default function DashboardPage() {
         </>
       )}
     </>
+  );
+}
+
+/** 节点 15 分钟内没调用过 alive 上报在线 IP 时，设备数恒为 0，不能当真 */
+function DevicePill({ count, reportedAt }: { count: number; reportedAt?: number | null }) {
+  const fresh = !!reportedAt && Date.now() / 1000 - reportedAt < 900;
+  if (fresh) return <span className="pill pill-neutral">{count} 台设备</span>;
+  return (
+    <span
+      className="pill pill-neutral"
+      title="在线设备数靠节点上报每个用户的连接 IP，目前没有节点上报，所以无法统计。每个用户用订阅的设备数可在用户列表「订阅设备」列查看。"
+    >
+      设备未上报
+    </span>
   );
 }

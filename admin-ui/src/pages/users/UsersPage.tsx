@@ -221,6 +221,18 @@ export default function UsersPage() {
       ),
     },
     {
+      key: 'subscribe_devices',
+      title: '订阅设备',
+      render: (u) => (
+        <span
+          className={u.device_limit && (u.subscribe_devices ?? 0) > u.device_limit ? 'text-danger' : undefined}
+          title="近 7 天用这个订阅的设备数（按客户端区分，客户端升级不重复算）"
+        >
+          {u.subscribe_devices ?? 0} 台
+        </span>
+      ),
+    },
+    {
       key: 'money',
       title: '余额 / 佣金',
       sortKey: 'balance',

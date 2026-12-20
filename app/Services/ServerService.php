@@ -143,6 +143,9 @@ class ServerService
      */
     public const AVAILABLE_USERS_CACHE_TTL = 30;
 
+    /** 最近一次有节点调用 alive 上报在线 IP 的时间戳 */
+    public const ALIVE_REPORTED_AT_KEY = 'server_alive_reported_at';
+
     private static function queryAvailableUsersByGroups(array $groupIds): Collection
     {
         $groupIds = array_values(array_unique(array_map('intval', $groupIds)));
@@ -219,6 +222,8 @@ class ServerService
     public static function processAlive(int $nodeId, array $alive): void
     {
         $service = app(DeviceStateService::class);
+        // 记下最近一次有节点上报在线 IP 的时间，仪表盘据此区分「没人在线」和「节点没上报」
+        Cache::put(self::ALIVE_REPORTED_AT_KEY, time(), 86400);
         foreach ($alive as $uid => $ips) {
             $service->setDevices((int) $uid, $nodeId, (array) $ips);
         }

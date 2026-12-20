@@ -126,6 +126,10 @@ export interface User {
   speed_limit: number | null;
   device_limit: number | null;
   online_count: number | null;
+  /** 近 7 天用订阅的设备数（按去掉版本号的客户端 UA 去重，user/fetch 和 user/getUserInfoById 返回） */
+  subscribe_devices?: number;
+  /** 节点上报的当前在线 IP（5 分钟内） */
+  online_ips?: string[];
   banned: number | boolean;
   is_admin: number | boolean;
   is_staff: number | boolean;

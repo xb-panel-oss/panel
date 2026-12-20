@@ -167,7 +167,8 @@ function Overview({ user, actions, onTagsSaved }: { user: User; actions: React.R
           ['上行 / 下行', `${formatBytes(user.u)} / ${formatBytes(user.d)}`],
           ['设备限制', user.device_limit ? `${user.device_limit} 台` : '不限'],
           ['限速', user.speed_limit ? `${user.speed_limit} Mbps` : '不限'],
-          ['在线设备', `${user.online_count ?? 0} 台 · ${user.t ? `最后在线 ${formatRelative(user.t)}` : '从未在线'}`],
+          ['在线设备', `${user.online_count ?? 0} 台${user.online_ips?.length ? `（${user.online_ips.join('、')}）` : ''} · ${user.t ? `最后在线 ${formatRelative(user.t)}` : '从未在线'}`],
+          ['订阅设备', `近 7 天 ${user.subscribe_devices ?? 0} 台（明细见「订阅与登录」）`],
           ['上次流量重置', formatDate(user.last_reset_at)],
           ['下次流量重置', formatDate(user.next_reset_at)],
         ]}
