@@ -100,6 +100,7 @@ class UserRoute
             $router->get('/gift-card/types', [GiftCardController::class, 'types']);
             // Telegram
             $router->get('/telegram/getBotInfo', [TelegramController::class, 'getBotInfo']);
+            $router->get('/telegram/couponPromo', [TelegramController::class, 'couponPromo']);
             // Comm
             $router->get('/comm/config', [CommController::class, 'config']);
             // 用户规模（带「满员时能不能开通新订阅」）

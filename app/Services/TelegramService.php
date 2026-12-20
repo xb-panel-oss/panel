@@ -172,7 +172,10 @@ class TelegramService
     /**
      * 查询群成员状态，result->status 为 creator/administrator/member/restricted/left/kicked。
      */
-    public function getChatMember(int $chatId, int $userId): object
+    /**
+     * @param int|string $chatId 群/频道数字 id，或公开频道的 @用户名
+     */
+    public function getChatMember(int|string $chatId, int $userId): object
     {
         return $this->request('getChatMember', [
             'chat_id' => $chatId,

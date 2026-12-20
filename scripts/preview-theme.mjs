@@ -235,6 +235,16 @@ function demoGet(url) {
     case 'user/activity/fetch': return activities;
     case 'user/checkin/status': return checkinStatus();
     case 'user/speedNotice': return { active: false };
+    // 首页引流：PREVIEW_TG_PROMO=claimed 预览已领取状态，=bound 预览已绑定未领取
+    case 'user/telegram/couponPromo': {
+      const mode = process.env.PREVIEW_TG_PROMO || '';
+      return {
+        enable: mode !== 'off', keyword: '优惠码', discount: '8 折', days: 7, plan_names: [],
+        channel_url: 'https://t.me/starLink2817', group_url: 'https://t.me/demo_group', bot_username: 'StarLinkShopBot', bot_claim_url: 'https://t.me/StarLinkShopBot?start=coupon',
+        bound: mode === 'bound' || mode === 'claimed',
+        claim: mode === 'claimed' ? { code: 'TGK7QW3XRA', ended_at: now + 7 * 86400, state: 'unused', discount: '8 折' } : null
+      };
+    }
     case 'user/lottery/status': return lotteryStatus();
     case 'user/lottery/records': return demoLottery.records.filter(r => r.prize_id);
     default: return undefined;

@@ -1051,6 +1051,7 @@
       api('user/server/fetch').then(function (r) { state.servers = Array.isArray(r.data) ? r.data : []; }).catch(function () {}),
       api('user/activity/fetch').then(function (r) { state.activities = Array.isArray(r.data) ? r.data : []; }).catch(function () {}),
       api('user/checkin/status').then(function (r) { state.checkin = r.data || null; }).catch(function () {}),
+      loadTgPromo(),
       api('user/speedNotice').then(function (r) { state.speedNotice = (r.data && r.data.active) ? r.data : null; }).catch(function () {}),
       api('user/lottery/status').then(function (r) { state.lottery = r.data || null; }).catch(function () {}),
       api('user/comm/config').then(function (r) { state.userConfig = r.data; }).catch(function () {}),
@@ -3253,7 +3254,7 @@
         '</div>';
     }
 
-    var activityHtml = renderHomeActivities();
+    var activityHtml = renderHomeTgPromo() + renderHomeActivities();
     if (pst === 'none') return renderOnboarding(noticeHtml + activityHtml);
 
     return (
@@ -5677,6 +5678,134 @@
   }
 
   // 首页：今天还能签到时显示一条，签完就收起
+  /* ---- 首页引流：加入 Telegram 频道 + 群，群里发「优惠码」领专属折扣码（机器人发码，只限本人账号用） ---- */
+  function loadTgPromo() {
+    return api('user/telegram/couponPromo').then(function (r) { state.tgPromo = r.data || null; }).catch(function () {});
+  }
+  // 码已用过/过期后首页不再占位；没领过或领了还没用时显示
+  function tgPromoVisible() {
+    var p = state.tgPromo;
+    return !!(p && p.enable && !(p.claim && p.claim.state !== 'unused'));
+  }
+  function tgPromoUntil(c) {
+    return c && c.ended_at ? fmtDate(c.ended_at, true) + ' 前有效' : '长期有效';
+  }
+  function renderHomeTgPromo() {
+    if (!tgPromoVisible()) return '';
+    var p = state.tgPromo;
+    var c = p.claim;
+    if (c) {
+      return (
+        '<div class="sl-tgp is-claimed" role="group" aria-label="我的专属优惠码">' +
+          '<span class="sl-tgp-icon" aria-hidden="true">' + ICONS.send + '</span>' +
+          '<span class="sl-tgp-text"><b>我的专属 ' + esc(c.discount) + '码</b>' +
+            '<span><code class="sl-tabular">' + esc(c.code) + '</code></span></span>' +
+          '<button type="button" class="sl-tgp-btn is-ghost" data-action="tgp-copy" data-code="' + esc(c.code) + '" aria-label="复制优惠码">' + ICONS.copy + '</button>' +
+          '<button type="button" class="sl-tgp-btn" data-action="tgp-use" data-code="' + esc(c.code) + '">去使用</button>' +
+        '</div>'
+      );
+    }
+    return (
+      '<button type="button" class="sl-tgp" data-action="open-tg-promo">' +
+        '<span class="sl-tgp-icon" aria-hidden="true">' + ICONS.send + '</span>' +
+        '<span class="sl-tgp-text"><b>领专属 ' + esc(p.discount) + '优惠码</b>' +
+          '<span>加入 TG 群发「' + esc(p.keyword) + '」就送</span></span>' +
+        '<span class="sl-tgp-btn">去领取</span>' +
+      '</button>'
+    );
+  }
+
+  function openTgPromoSheet() {
+    var p = state.tgPromo;
+    if (!p || !p.enable) return;
+
+    function stepHtml(n, done, title, desc, action) {
+      return '<li class="' + (done ? 'is-done' : '') + '">' +
+        '<span class="sl-tgp-num" aria-hidden="true">' + (done ? ICONS.check : n) + '</span>' +
+        '<div class="sl-tgp-sb"><b>' + title + '</b>' + (desc ? '<div>' + desc + '</div>' : '') + '</div>' +
+        (action || '') +
+      '</li>';
+    }
+    function bodyHtml() {
+      p = state.tgPromo || p;
+      var c = p.claim;
+      var head =
+        '<div class="sl-tgp-ticket">' +
+          '<div class="sl-tgp-ticket-l"><b>' + esc(p.discount) + '</b><span>专属优惠码</span></div>' +
+          '<div class="sl-tgp-ticket-r">' +
+            (c
+              ? '<code class="sl-tabular">' + esc(c.code) + '</code><span>' + esc(tgPromoUntil(c)) + ' · 限用 1 次</span>'
+              : '<strong>只限你本人账号使用</strong><span>群里其他人看得到也用不了 · 领取后 ' + esc(p.days) + ' 天内有效</span>') +
+          '</div>' +
+        '</div>';
+      var plans = (p.plan_names || []).length ? '<div class="sl-muted sl-tgp-note">适用套餐：' + esc(p.plan_names.join('、')) + '</div>' : '';
+      if (c) {
+        if (c.state !== 'unused') {
+          return head + '<div class="sl-muted sl-tgp-note" style="text-align:center">' + (c.state === 'used' ? '这张码已经用过了，感谢支持！' : '这张码已过期。') + '</div>';
+        }
+        return head + plans +
+          '<div class="sl-tgp-actions">' +
+            '<button type="button" class="ios-btn ios-btn-gray" data-action="tgp-copy" data-code="' + esc(c.code) + '">' + ICONS.copy + '复制</button>' +
+            '<button type="button" class="ios-btn ios-btn-primary" data-action="tgp-use" data-code="' + esc(c.code) + '">去选套餐使用</button>' +
+          '</div>';
+      }
+      var open = function (url, label) {
+        return url ? '<a class="ios-btn ios-btn-tinted ios-btn-sm" href="' + esc(url) + '" target="_blank" rel="noopener">' + label + '</a>' : '';
+      };
+      return head +
+        '<ol class="sl-tgp-steps">' +
+          stepHtml(1, p.bound, '绑定 Telegram 账号',
+            p.bound ? '已绑定，机器人能认出你的账号' : '机器人靠绑定认出是你，码只发给本人',
+            p.bound ? '' : '<button type="button" class="ios-btn ios-btn-tinted ios-btn-sm" data-action="tgp-bind">去绑定</button>') +
+          stepHtml(2, false, '关注官方频道', '线路维护、活动消息第一时间通知', open(p.channel_url, '打开频道')) +
+          stepHtml(3, false, '加入用户群', p.group_url ? '有问题群里随时问，福利活动不错过' : '在频道置顶里可以找到用户群入口', open(p.group_url, '加入群组')) +
+          stepHtml(4, false, '发送「' + esc(p.keyword) + '」领码',
+            '能在群里发言就直接在群里发；刚进群还在验证、发不了言的，点右边私聊机器人领',
+            p.bot_claim_url
+              ? '<a class="ios-btn ios-btn-tinted ios-btn-sm" href="' + esc(p.bot_claim_url) + '" target="_blank" rel="noopener">私聊领取</a>'
+              : '<button type="button" class="ios-btn ios-btn-gray ios-btn-sm" data-action="tgp-copy-kw">' + ICONS.copy + '复制</button>') +
+        '</ol>' +
+        plans +
+        '<div class="sl-muted sl-tgp-note">每个账号限领一次。领到后回到这里刷新，就能直接复制使用。</div>' +
+        '<button type="button" class="ios-btn ios-btn-gray ios-btn-block" id="sl-tgp-refresh" style="min-height:44px">我已领取，刷新</button>';
+    }
+    function mount(root) {
+      bindTgPromoActions(root);
+      var kw = root.querySelector('[data-action="tgp-copy-kw"]');
+      if (kw) kw.addEventListener('click', function () { copyText(p.keyword, '已复制，到群里粘贴发送即可'); });
+      var bind = root.querySelector('[data-action="tgp-bind"]');
+      if (bind) bind.addEventListener('click', function () { openTelegramSheet(); });
+      var refresh = root.querySelector('#sl-tgp-refresh');
+      if (refresh) refresh.addEventListener('click', function () {
+        runBusy(refresh, '刷新中...', function () {
+          return Promise.all([loadTgPromo(), api('user/info').then(function (r) { state.info = r.data; }).catch(function () {})]).then(function () {
+            if (state.tgPromo && state.tgPromo.claim) toast('领取成功');
+            else toast('还没有领到，在群里发送「' + p.keyword + '」后稍等几秒再试', true);
+            var body = root.querySelector('.ios-sheet-body');
+            if (body) { body.innerHTML = bodyHtml(); mount(root); }
+            if (state.route === 'dashboard') render();
+          });
+        });
+      });
+    }
+    openSheet('领专属 ' + p.discount + '码', bodyHtml(), mount);
+  }
+
+  function bindTgPromoActions(root) {
+    root.querySelectorAll('[data-action="tgp-copy"]').forEach(function (el) {
+      el.addEventListener('click', function (ev) { ev.stopPropagation(); copyText(el.getAttribute('data-code'), '优惠码已复制，下单时填入即可'); });
+    });
+    root.querySelectorAll('[data-action="tgp-use"]').forEach(function (el) {
+      el.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        state.checkoutCoupon = el.getAttribute('data-code');
+        if (state.sheetOpen) closeSheet();
+        navigate('plan');
+        toast('选好套餐后会自动填入优惠码');
+      });
+    });
+  }
+
   function renderHomeCheckin() {
     var c = state.checkin;
     if (!c || !c.enable || !c.can_checkin) return '';
@@ -6713,6 +6842,11 @@
     document.querySelectorAll('[data-action="do-checkin"]').forEach(function (el) {
       el.addEventListener('click', function (ev) { ev.stopPropagation(); doCheckin(el); });
     });
+    document.querySelectorAll('[data-action="open-tg-promo"]').forEach(function (el) {
+      el.addEventListener('click', function () { openTgPromoSheet(); });
+    });
+    var tgpMain = document.querySelector('.sl-content');
+    if (tgpMain) bindTgPromoActions(tgpMain);
     document.querySelectorAll('[data-action="activity-remind"]').forEach(function (el) {
       el.addEventListener('click', function () { toggleActivityRemind(el.getAttribute('data-activity-id')); });
     });

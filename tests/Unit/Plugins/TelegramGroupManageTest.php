@@ -73,7 +73,7 @@ class FakeTelegramService extends TelegramService
         $this->unbanned[] = compact('chatId', 'userId');
     }
 
-    public function getChatMember(int $chatId, int $userId): object
+    public function getChatMember(int|string $chatId, int $userId): object
     {
         return (object) ['result' => (object) ['status' => $this->memberStatus[$userId] ?? 'member']];
     }

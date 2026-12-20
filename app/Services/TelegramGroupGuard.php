@@ -160,7 +160,10 @@ class TelegramGroupGuard
      * $welcomeMembers：已验证/管理员，直接欢迎；$verifyMembers：已禁言，待私聊验证。
      * 两组至少一组非空。
      */
-    public static function buildJoinText(array $welcomeMembers, array $verifyMembers): string
+    /**
+     * @param string $verifyExtra 待验证提示末尾追加的一句（如私聊领优惠码引导），空则不加
+     */
+    public static function buildJoinText(array $welcomeMembers, array $verifyMembers, string $verifyExtra = ''): string
     {
         $parts = [];
         if (!empty($welcomeMembers)) {
@@ -173,7 +176,8 @@ class TelegramGroupGuard
                 . "（也可以直接把订阅链接发给机器人），验证通过会自动解禁。\n"
                 . "订阅链接是您专属的，只在私聊里发，不要发到群里。\n"
                 . "24 小时内未完成验证将被移出群组，之后可以重新加入再验证。\n\n"
-                . "📣 频道（线路维护和重要消息第一时间通知）：" . self::CHANNEL_URL;
+                . "📣 频道（线路维护和重要消息第一时间通知）：" . self::CHANNEL_URL
+                . ($verifyExtra !== '' ? "\n\n" . $verifyExtra : '');
         }
         return implode("\n\n", $parts);
     }

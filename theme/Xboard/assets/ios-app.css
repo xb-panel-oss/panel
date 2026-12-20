@@ -3034,3 +3034,42 @@ html[data-sl-theme="dark"][data-sl-palette="obsidian"] .sl-inv-ticket.is-reset .
 .ios-btn.sl-plan-btn-full, .ios-btn.sl-plan-btn-full:disabled { background: var(--ios-fill); color: var(--ios-muted); box-shadow: none; opacity: 1; cursor: not-allowed; }
 .sl-plan-card.is-hot .ios-btn.sl-plan-btn-full { background: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.72); }
 .ios-btn.sl-plan-btn-full::before, .ios-btn.sl-plan-btn-full::after { display: none; }
+
+/* ---- 首页引流：加入 Telegram 领专属优惠码 ---- */
+.sl-tgp { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 12px 12px 14px; margin-bottom: 12px; border: 0; border-radius: 18px; font: inherit; color: inherit; text-align: left; cursor: pointer; background: linear-gradient(100deg, rgba(42, 171, 238, 0.12), rgba(42, 171, 238, 0.02) 70%), var(--ios-surface); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), inset 0 0 0 1px rgba(42, 171, 238, 0.18); }
+.sl-tgp.is-claimed { cursor: default; }
+.sl-tgp-icon { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #37aee2, #1e96c8); }
+.sl-tgp-icon svg { width: 21px; height: 21px; stroke-width: 2; margin-left: -2px; }
+.sl-tgp-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sl-tgp-text b { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sl-tgp-text code { font: inherit; font-size: 13.5px; font-weight: 800; letter-spacing: 0.6px; color: #1e96c8; }
+.sl-tgp-text > span { font-size: 12.5px; color: var(--ios-muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sl-tgp-btn { flex: none; display: inline-flex; align-items: center; gap: 4px; border: 0; border-radius: 999px; padding: 8px 16px; font: inherit; font-size: 14px; font-weight: 700; color: #fff; cursor: pointer; background: linear-gradient(90deg, #37aee2, #1e96c8); }
+.sl-tgp-btn.is-ghost { padding: 8px 10px; color: #1e96c8; background: rgba(42, 171, 238, 0.12); }
+.sl-tgp-btn svg { width: 16px; height: 16px; }
+.sl-tgp-ticket { position: relative; display: flex; align-items: stretch; margin-bottom: 16px; border-radius: 18px; color: #fff; overflow: hidden; background: radial-gradient(120% 140% at 100% 0%, rgba(255, 255, 255, 0.22), transparent 55%), linear-gradient(135deg, #37aee2, #1a7fc0); box-shadow: 0 12px 30px rgba(30, 150, 200, 0.28); }
+.sl-tgp-ticket-l { flex: none; width: 104px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px 8px; border-right: 2px dashed rgba(255, 255, 255, 0.45); }
+.sl-tgp-ticket-l b { font-size: 26px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.1; }
+.sl-tgp-ticket-l span { font-size: 11.5px; opacity: 0.85; margin-top: 4px; }
+.sl-tgp-ticket-r { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 14px 16px; }
+.sl-tgp-ticket-r strong { font-size: 15.5px; font-weight: 700; }
+.sl-tgp-ticket-r code { font-size: 21px; font-weight: 800; letter-spacing: 1px; font-family: inherit; }
+.sl-tgp-ticket-r span { font-size: 12px; opacity: 0.88; line-height: 1.5; }
+.sl-tgp-steps { list-style: none; margin: 0 0 12px; padding: 4px 14px; border-radius: 16px; background: var(--ios-fill-2); }
+.sl-tgp-steps li { display: flex; align-items: center; gap: 12px; padding: 11px 0; }
+.sl-tgp-steps li + li { border-top: 0.5px solid var(--ios-separator, rgba(0, 0, 0, 0.08)); }
+.sl-tgp-num { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: #1e96c8; background: rgba(42, 171, 238, 0.14); }
+.sl-tgp-num svg { width: 14px; height: 14px; stroke-width: 2.6; }
+.sl-tgp-steps li.is-done .sl-tgp-num { color: #fff; background: var(--ios-green); }
+.sl-tgp-sb { flex: 1; min-width: 0; }
+.sl-tgp-sb b { font-size: 14.5px; font-weight: 600; }
+.sl-tgp-sb div { font-size: 12.5px; color: var(--ios-muted); margin-top: 2px; line-height: 1.45; }
+.sl-tgp-steps li.is-done .sl-tgp-sb b { color: var(--ios-muted); }
+.sl-tgp-steps .ios-btn { flex: none; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.sl-tgp-steps .ios-btn svg { width: 14px; height: 14px; }
+.sl-tgp-note { font-size: 12.5px; line-height: 1.6; margin: 0 4px 12px; }
+.sl-tgp-actions { display: flex; gap: 10px; }
+.sl-tgp-actions .ios-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; }
+.sl-tgp-actions .ios-btn svg { width: 16px; height: 16px; }
+html.dark .sl-tgp { background: linear-gradient(100deg, rgba(42, 171, 238, 0.16), rgba(42, 171, 238, 0.03) 70%), var(--ios-surface); box-shadow: inset 0 0 0 1px rgba(42, 171, 238, 0.22); }
+html.dark .sl-tgp-text code, html.dark .sl-tgp-btn.is-ghost, html.dark .sl-tgp-num { color: #5cc2f0; }

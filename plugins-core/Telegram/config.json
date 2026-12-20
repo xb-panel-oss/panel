@@ -103,6 +103,60 @@
             "default": true,
             "label": "群入群验证",
             "description": "新人入群先禁言，私聊机器人发送有效订阅链接（/bind + 链接或直接发链接）验证通过后自动解禁；已绑定有效套餐和管理员免验证；24 小时未验证自动移出（可重新加入）。需要机器人是群管理员（删除消息+封禁用户权限，禁言也靠封禁权限）"
+        },
+        "coupon_promo_enable": {
+            "type": "boolean",
+            "default": false,
+            "label": "群领专属优惠码",
+            "description": "首页显示「加入 Telegram 领专属优惠码」模块；用户关注频道并在群里发送关键词，机器人在群里回复一张只有本人账号能用的折扣码（别人看到也用不了）。每个账号、每个 Telegram 限领一次。需要用户先绑定 Telegram；机器人需是频道和群的管理员（查成员要用）"
+        },
+        "coupon_promo_keyword": {
+            "type": "string",
+            "default": "优惠码",
+            "label": "领码关键词",
+            "description": "用户在群里发送这句话领码（整句匹配，也认「领优惠码」，聊天里顺带提到不会触发）"
+        },
+        "coupon_promo_percent": {
+            "type": "string",
+            "default": "20",
+            "label": "优惠力度（减免百分比）",
+            "description": "20 = 8 折，15 = 8.5 折；范围 1–90"
+        },
+        "coupon_promo_days": {
+            "type": "string",
+            "default": "7",
+            "label": "优惠码有效天数",
+            "description": "从领取时起算，过期作废"
+        },
+        "coupon_promo_plan_ids": {
+            "type": "string",
+            "default": "",
+            "label": "适用套餐 ID",
+            "description": "多个用英文逗号分隔，留空表示所有套餐可用"
+        },
+        "coupon_promo_channel": {
+            "type": "string",
+            "default": "@starLink2817",
+            "label": "要关注的频道",
+            "description": "频道 @用户名 或数字 id（-100 开头）；留空表示不检查是否关注频道"
+        },
+        "coupon_promo_channel_url": {
+            "type": "string",
+            "default": "https://t.me/starLink2817",
+            "label": "频道链接",
+            "description": "首页模块和机器人回复里的「关注频道」链接"
+        },
+        "coupon_promo_group_id": {
+            "type": "string",
+            "default": "",
+            "label": "领码群 ID",
+            "description": "群的数字 id（-100 开头）。填了只在这个群里发才算，且入群待验证被禁言的人可以私聊机器人领；留空表示机器人所在的任意群都能领"
+        },
+        "coupon_promo_group_url": {
+            "type": "string",
+            "default": "",
+            "label": "群组邀请链接",
+            "description": "首页模块「加入群组」按钮的链接；留空使用系统设置里的 Telegram 群组地址"
         }
     }
 }

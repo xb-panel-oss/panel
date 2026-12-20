@@ -107,6 +107,10 @@ class CouponService
         if (!empty($this->coupon->user_id) && $this->userId && (int) $this->coupon->user_id === (int) $this->userId) {
             throw new ApiException('不能使用自己生成的优惠码');
         }
+        // 专属优惠码（如 Telegram 群领取的）：只有领取人自己能用，别人看到了也用不了
+        if (!empty($this->coupon->only_user_id) && (int) $this->coupon->only_user_id !== (int) $this->userId) {
+            throw new ApiException('这是其他用户的专属优惠码，只有领取人本人可以使用');
+        }
         if ($this->coupon->limit_use <= 0 && $this->coupon->limit_use !== NULL) {
             throw new ApiException(__('This coupon is no longer available'));
         }

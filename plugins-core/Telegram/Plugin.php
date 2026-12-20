@@ -8,6 +8,7 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Services\Plugin\AbstractPlugin;
 use App\Services\Plugin\HookManager;
+use App\Services\TelegramCouponService;
 use App\Services\TelegramGroupGuard;
 use App\Services\TelegramService;
 use App\Services\TicketService;
@@ -212,6 +213,12 @@ class Plugin extends AbstractPlugin
 
   public function handleStartCommand(object $msg): void
   {
+    // 首页「打开机器人领取」深链：t.me/<bot>?start=coupon，私聊直接走领码
+    if (($msg->is_private ?? true) && ($msg->args[0] ?? '') === TelegramCouponService::START_PARAM
+      && $this->handleCouponPromo($msg, true)) {
+      return;
+    }
+
     $welcomeTitle = $this->getConfig('start_welcome_title', '🎉 欢迎使用 XBoard Telegram Bot！');
     $botDescription = $this->getConfig('start_bot_description', '🤖 我是您的专属助手，可以帮助您：\\n• 绑定您的 XBoard 账号\\n• 查看流量使用情况\\n• 获取最新订阅链接\\n• 管理账号绑定状态');
     $footer = $this->getConfig('start_footer', '💡 提示：所有命令都需要在私聊中使用');
@@ -275,6 +282,11 @@ class Plugin extends AbstractPlugin
 
     if (isset($this->commands['commands'][$msg->command])) {
       call_user_func($this->commands['commands'][$msg->command], $msg);
+      return true;
+    }
+
+    // 发「优惠码」领专属折扣码（群里为主；入群待验证被禁言的人可以私聊机器人领）
+    if ($this->handleCouponPromo($msg)) {
       return true;
     }
 
@@ -346,9 +358,13 @@ class Plugin extends AbstractPlugin
     }
 
     $this->safeDeleteMessage($msg->chat_id, $msg->message_id);
+    $promo = $this->couponPromo();
     $text = TelegramGroupGuard::buildJoinText(
       $welcomeOn ? $welcomeMembers : [],
-      $verifyMembers
+      $verifyMembers,
+      $promo->enabled()
+        ? "🎁 还没开通套餐？绑定后私聊机器人发送「{$promo->keyword()}」，领一张只限本人使用的 {$promo->discountLabel()}优惠码。"
+        : ''
     );
 
     if (empty($verifyMembers)) {
@@ -617,6 +633,129 @@ class Plugin extends AbstractPlugin
     }
   }
 
+  protected function couponPromo(): TelegramCouponService
+  {
+    $config = [];
+    foreach (array_keys(TelegramCouponService::DEFAULTS) as $key) {
+      $config[$key] = $this->getConfig($key);
+    }
+    return new TelegramCouponService($config);
+  }
+
+  /**
+   * 领专属优惠码：关注频道 + 在群里发关键词 → 机器人在群里回复一张只有本人能用的折扣码。
+   * 账号靠已绑定的 Telegram 识别（没绑定先引导私聊绑定）。
+   * 私聊也能领，但要求已经在群里（含入群待验证被禁言、发不了言的人）。
+   * 返回 false 表示不是领码消息，继续走后面的处理。
+   */
+  public function handleCouponPromo(object $msg, bool $force = false): bool
+  {
+    $promo = $this->couponPromo();
+    if (!$promo->enabled() || (!$force && !$promo->matchesKeyword((string) ($msg->text ?? '')))) {
+      return false;
+    }
+    $isPrivate = (bool) ($msg->is_private ?? true);
+    $groupId = $promo->groupId();
+    // 指定了群：别的群里发不算（交给关键词回复等后续处理）
+    if (!$isPrivate && $groupId !== null && (int) $msg->chat_id !== $groupId) {
+      return false;
+    }
+    $telegramId = (int) ($msg->from_id ?? $msg->chat_id);
+    if ($telegramId <= 0 || ($msg->from_is_bot ?? false)) {
+      return false;
+    }
+
+    $replyTo = $isPrivate ? null : ((int) ($msg->message_id ?? 0) ?: null);
+    $reply = function (string $text, string $parseMode = '') use ($msg, $replyTo) {
+      $this->telegramService->sendMessage((int) $msg->chat_id, $text, $parseMode, $replyTo);
+    };
+
+    // 冷却：同一人 20 秒内重复发只处理第一条，免得刷屏
+    if (!Cache::add("tg_coupon_promo_cd:{$telegramId}", 1, TelegramCouponService::COOLDOWN_SECONDS)) {
+      return true;
+    }
+
+    $user = User::where('telegram_id', $telegramId)->first();
+    if (!$user) {
+      $reply("🔗 领取专属 {$promo->discountLabel()}优惠码前，需要先绑定账号：\n"
+        . "私聊 @" . TelegramGroupGuard::BOT_USERNAME . " 发送「/bind 你的订阅链接」（订阅链接只私聊发，不要发到群里），"
+        . "绑定后再发送「{$promo->keyword()}」即可领取。\n"
+        . "还没有账号？先到商城注册：" . TelegramGroupGuard::STORE_URL);
+      return true;
+    }
+    if ($user->banned) {
+      $reply('❌ 该账号状态异常，暂时不能领取，如有疑问请联系管理员。');
+      return true;
+    }
+
+    // 已经领过：直接把原来那张再发一次
+    $existing = $promo->findClaim($user->id);
+    if ($existing) {
+      $reply($promo->claimMessage($existing, false), 'markdown');
+      return true;
+    }
+
+    $channel = $promo->channelChat();
+    if ($channel !== null) {
+      $inChannel = $this->isChatMember($channel, $telegramId);
+      if ($inChannel === null) {
+        $reply('⚠️ 暂时无法确认你是否已关注频道，请稍后再试；一直不行请联系管理员。');
+        return true;
+      }
+      if (!$inChannel) {
+        $reply("📣 还差一步：先关注我们的频道 {$promo->channelUrl()} ，关注后再发送「{$promo->keyword()}」即可领取。");
+        return true;
+      }
+    }
+
+    if ($isPrivate) {
+      if ($groupId === null) {
+        $reply("请在我们的用户群里发送「{$promo->keyword()}」领取" . ($promo->groupUrl() ? "：{$promo->groupUrl()}" : '。'));
+        return true;
+      }
+      $inGroup = $this->isChatMember($groupId, $telegramId);
+      if ($inGroup === null) {
+        $reply('⚠️ 暂时无法确认你是否已加入群组，请稍后再试；一直不行请联系管理员。');
+        return true;
+      }
+      if (!$inGroup) {
+        $reply("💬 还差一步：先加入我们的用户群" . ($promo->groupUrl() ? " {$promo->groupUrl()} " : '') . "，在群里发送「{$promo->keyword()}」即可领取。");
+        return true;
+      }
+    }
+
+    $result = $promo->claim($user, $telegramId, (int) $msg->chat_id);
+    if ($result === null) {
+      $reply('❌ 这个 Telegram 账号已经给其他账号领取过专属优惠码了，每个 Telegram 限领一次。');
+      return true;
+    }
+    $reply($promo->claimMessage($result['claim'], $result['created']), 'markdown');
+    return true;
+  }
+
+  /**
+   * 是否频道/群成员。查询失败（机器人不是该频道管理员、频道名填错等）返回 null。
+   * 被禁言的群成员（restricted 且 is_member）也算在群里。
+   */
+  protected function isChatMember(int|string $chatId, int $userId): ?bool
+  {
+    try {
+      $member = $this->telegramService->getChatMember($chatId, $userId);
+    } catch (\Exception $e) {
+      Log::warning('Telegram 领优惠码：查询成员状态失败（检查机器人是否为频道/群管理员、频道配置是否正确）', [
+        'chat_id' => $chatId,
+        'user_id' => $userId,
+        'error' => $e->getMessage(),
+      ]);
+      return null;
+    }
+    $status = $member->result->status ?? '';
+    if (in_array($status, ['creator', 'administrator', 'member'], true)) {
+      return true;
+    }
+    return $status === 'restricted' && !empty($member->result->is_member);
+  }
+
   public function handlePriceCommand(object $msg): void
   {
     $this->telegramService->sendMessage($msg->chat_id, TelegramGroupGuard::priceText());
@@ -750,7 +889,11 @@ class Plugin extends AbstractPlugin
       $reason = $user->banned
         ? '该账号已被封禁'
         : (empty($user->plan_id) ? '该账号还没有开通套餐' : '该账号套餐已到期');
-      $this->sendMessage($msg, "❌ 验证未通过：{$reason}，暂时不能解禁。开通或续费后，重新把订阅链接发给我即可完成验证。商城：" . TelegramGroupGuard::STORE_URL);
+      $promo = $this->couponPromo();
+      $promoHint = $promo->enabled() && !$user->banned
+        ? "\n\n🎁 账号已绑定。现在发送「{$promo->keyword()}」给我，就能领一张只限你本人使用的 {$promo->discountLabel()}优惠码，下单开通后自动解禁。"
+        : '';
+      $this->sendMessage($msg, "❌ 验证未通过：{$reason}，暂时不能解禁。开通或续费后，重新把订阅链接发给我即可完成验证。商城：" . TelegramGroupGuard::STORE_URL . $promoHint);
       return;
     }
 
