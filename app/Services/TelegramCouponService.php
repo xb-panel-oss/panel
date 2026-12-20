@@ -58,7 +58,7 @@ class TelegramCouponService
         if ($plugin) {
             $config = (new PluginConfigService())->getDbConfig('telegram');
         }
-        return new self(is_array($config) ? $config : [], (bool) ($plugin?->is_enabled));
+        return new self($config, (bool) ($plugin?->is_enabled));
     }
 
     public function enabled(): bool
