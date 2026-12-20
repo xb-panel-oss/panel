@@ -78,6 +78,7 @@
     calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M9 14.5l2 2 4-4"/></svg>',
     people: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></svg>',
     sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>',
+    tgPlane: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M9.04 15.47l-.37 5.2c.53 0 .76-.23 1.04-.5l2.5-2.39 5.18 3.79c.95.53 1.62.25 1.88-.88l3.4-15.94c.3-1.4-.5-1.95-1.43-1.6L1.24 10.9c-1.36.53-1.34 1.3-.23 1.64l5.12 1.6 11.9-7.5c.56-.37 1.07-.17.65.2z"/></svg>',
     snow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/><path d="M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5M3.6 10.4l3.4-.9-.9-3.4M20.4 13.6l-3.4.9.9 3.4M6.1 17.9l.9-3.4-3.4-.9M17.9 6.1l-.9 3.4 3.4.9"/></svg>',
     music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>'
   };
@@ -6427,7 +6428,7 @@
     return (
       '<div class="sl-cp-sec"><span>Telegram 专属福利</span><span>已完成 ' + done + '/' + steps.length + '</span></div>' +
       '<div class="sl-cp-card">' +
-        '<div class="sl-cp-tg-h"><span class="sl-cp-tg-ic" aria-hidden="true">' + ICONS.send + '</span>' +
+        '<div class="sl-cp-tg-h"><span class="sl-cp-tg-ic" aria-hidden="true">' + ICONS.tgPlane + '</span>' +
           '<div><b>加入星屿频道和交流群</b><span>礼品卡只在频道掉落，闪购口令群里先发</span></div></div>' +
         '<div class="sl-cp-steps">' + steps.join('') + '</div>' + reward +
         (state.campaign.giftcard_note ? '<div class="sl-cp-drop">' + ICONS.gift + '<span>' + esc(state.campaign.giftcard_note) + '</span></div>' : '') +
@@ -6665,21 +6666,71 @@
     cv.width = Math.round(snowFx.w * dpr);
     cv.height = Math.round(snowFx.h * dpr);
     cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
-    var n = Math.round(Math.min(110, Math.max(36, snowFx.w * snowFx.h / 9000)));
+    var n = Math.round(Math.min(130, Math.max(45, snowFx.w * snowFx.h / 8000)));
     snowFx.flakes = [];
     for (var i = 0; i < n; i++) snowFx.flakes.push(newFlake(true));
   }
+  // 雪花贴图：先画到离屏小画布上，每帧只 drawImage，手机上也不费电。
+  // soft = 柔和的圆形雪团（中心实、边缘虚）；crystal = 近处少量六角冰晶
+  var snowSprites = {};
+  function snowSprite(kind, rgb) {
+    var key = kind + rgb;
+    if (snowSprites[key]) return snowSprites[key];
+    var S = 64, c = document.createElement('canvas');
+    c.width = c.height = S;
+    var g = c.getContext('2d'), m = S / 2;
+    if (kind === 'soft') {
+      var grd = g.createRadialGradient(m, m, 0, m, m, m);
+      grd.addColorStop(0, 'rgba(' + rgb + ',1)');
+      grd.addColorStop(0.35, 'rgba(' + rgb + ',0.85)');
+      grd.addColorStop(0.7, 'rgba(' + rgb + ',0.25)');
+      grd.addColorStop(1, 'rgba(' + rgb + ',0)');
+      g.fillStyle = grd;
+      g.fillRect(0, 0, S, S);
+    } else {
+      var glow = g.createRadialGradient(m, m, 0, m, m, m);
+      glow.addColorStop(0, 'rgba(' + rgb + ',0.35)');
+      glow.addColorStop(1, 'rgba(' + rgb + ',0)');
+      g.fillStyle = glow;
+      g.fillRect(0, 0, S, S);
+      g.strokeStyle = 'rgba(' + rgb + ',0.95)';
+      g.lineCap = 'round';
+      g.translate(m, m);
+      for (var k = 0; k < 6; k++) {
+        g.rotate(Math.PI / 3);
+        g.lineWidth = 2.6;
+        g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -m * 0.78); g.stroke();
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(0, -m * 0.38); g.lineTo(-m * 0.16, -m * 0.52);
+        g.moveTo(0, -m * 0.38); g.lineTo(m * 0.16, -m * 0.52);
+        g.moveTo(0, -m * 0.58); g.lineTo(-m * 0.11, -m * 0.68);
+        g.moveTo(0, -m * 0.58); g.lineTo(m * 0.11, -m * 0.68);
+        g.stroke();
+      }
+    }
+    snowSprites[key] = c;
+    return c;
+  }
   function newFlake(anywhere) {
-    var r = 0.8 + Math.random() * 2.2;
+    // z 是远近：0 最远（小、慢、淡），1 最近（大、快、晃得多）。远处的多、近处的少
+    var z = Math.pow(Math.random(), 1.6);
+    var near = z > 0.68;
+    var crystal = near && Math.random() < 0.5;
+    var size = crystal ? 9 + Math.random() * 7 : 1.6 + z * 7 + (near ? Math.random() * 4 : 0);
     return {
       x: Math.random() * snowFx.w,
-      y: anywhere ? Math.random() * snowFx.h : -6,
-      r: r,
-      vy: 14 + r * 11 + Math.random() * 10,      // px/s，大的落得快一点
-      sway: 8 + Math.random() * 16,
+      y: anywhere ? Math.random() * snowFx.h : -size,
+      z: z,
+      size: size,
+      kind: crystal ? 'crystal' : 'soft',
+      vy: 16 + z * 52 + Math.random() * 10,       // px/s，近的落得快
+      sway: 5 + z * 24 + Math.random() * 8,
       phase: Math.random() * Math.PI * 2,
-      freq: 0.4 + Math.random() * 0.7,
-      a: 0.35 + Math.random() * 0.5
+      freq: 0.35 + Math.random() * 0.6,
+      rot: Math.random() * Math.PI,
+      spin: (Math.random() - 0.5) * 1.2,
+      a: crystal ? 0.75 : 0.3 + z * 0.55 + Math.random() * 0.1
     };
   }
   function snowFrame(t) {
@@ -6690,17 +6741,32 @@
     ctx.clearRect(0, 0, snowFx.w, snowFx.h);
     var dark = document.documentElement.classList.contains('dark') || state.route === 'campaign';
     var rgb = dark ? '255,255,255' : '150,175,205';
+    var soft = snowSprite('soft', rgb), crystal = snowSprite('crystal', rgb);
+    // 缓慢变化的风，偶尔来一阵
+    var sec = t / 1000;
+    var wind = Math.sin(sec * 0.11) * 10 + Math.sin(sec * 0.37 + 1.3) * 5 + Math.max(0, Math.sin(sec * 0.05)) * 14;
     for (var i = 0; i < snowFx.flakes.length; i++) {
       var f = snowFx.flakes[i];
       f.y += f.vy * dt;
+      f.x += wind * (0.35 + f.z) * dt;
       f.phase += f.freq * dt;
+      f.rot += f.spin * dt;
+      if (f.y - f.size > snowFx.h) { snowFx.flakes[i] = newFlake(false); continue; }
+      if (f.x < -30) f.x += snowFx.w + 60; else if (f.x > snowFx.w + 30) f.x -= snowFx.w + 60;
       var x = f.x + Math.sin(f.phase) * f.sway;
-      if (f.y - f.r > snowFx.h) { snowFx.flakes[i] = newFlake(false); continue; }
-      ctx.beginPath();
-      ctx.fillStyle = 'rgba(' + rgb + ',' + f.a.toFixed(2) + ')';
-      ctx.arc(x, f.y, f.r, 0, Math.PI * 2);
-      ctx.fill();
+      var d = f.size * 2;
+      ctx.globalAlpha = f.a;
+      if (f.kind === 'crystal') {
+        ctx.save();
+        ctx.translate(x, f.y);
+        ctx.rotate(f.rot);
+        ctx.drawImage(crystal, -f.size, -f.size, d, d);
+        ctx.restore();
+      } else {
+        ctx.drawImage(soft, x - f.size, f.y - f.size, d, d);
+      }
     }
+    ctx.globalAlpha = 1;
     snowFx.raf = requestAnimationFrame(snowFrame);
   }
 
