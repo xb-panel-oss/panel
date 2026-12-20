@@ -18,6 +18,7 @@ use App\Http\Controllers\V2\Admin\ServerTrendController;
 use App\Http\Controllers\V2\Admin\MailLogController;
 use App\Http\Controllers\V2\Admin\MailScheduleController;
 use App\Http\Controllers\V2\Admin\ActivityController;
+use App\Http\Controllers\V2\Admin\CampaignController;
 use App\Http\Controllers\V2\Admin\CheckinController;
 use App\Http\Controllers\V2\Admin\RechargeController;
 use App\Http\Controllers\V2\Admin\CapacityController;
@@ -321,6 +322,14 @@ class AdminRoute
                 $router->post('/show', [ActivityController::class, 'show']);
                 $router->post('/drop', [ActivityController::class, 'drop']);
                 $router->post('/sort', [ActivityController::class, 'sort']);
+            });
+
+            // 节日活动
+            $router->group([
+                'prefix' => 'campaign'
+            ], function ($router) {
+                $router->get('/config', [CampaignController::class, 'config']);
+                $router->post('/save', [CampaignController::class, 'save']);
             });
 
             // 限速规则

@@ -41,6 +41,7 @@ const PATH_RULES: Array<[string, ModuleKey | 'super' | null]> = [
   ['/checkin', 'content'],
   ['/lottery', 'content'],
   ['/marketing', 'content'],
+  ['/campaign', 'content'],
   ['/notices', 'content'],
   ['/knowledge', 'content'],
   ['/mail-templates', 'mail'],

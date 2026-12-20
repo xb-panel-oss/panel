@@ -77,7 +77,9 @@
     clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>',
     calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M9 14.5l2 2 4-4"/></svg>',
     people: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></svg>',
-    sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>'
+    sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>',
+    snow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/><path d="M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5M3.6 10.4l3.4-.9-.9-3.4M20.4 13.6l-3.4.9.9 3.4M6.1 17.9l.9-3.4-3.4-.9M17.9 6.1l-.9 3.4 3.4.9"/></svg>',
+    music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>'
   };
 
   var DOCK_TABS = [
@@ -1025,7 +1027,7 @@
   }
 
   function activeDockKey(route) {
-    if (route === 'dashboard' || route === 'traffic' || route === 'activity' || route === 'lottery') return 'dashboard';
+    if (route === 'dashboard' || route === 'traffic' || route === 'activity' || route === 'lottery' || route === 'campaign') return 'dashboard';
     if (route === 'plan') return 'plan';
     if (route === 'node') return 'node';
     if (route === 'ticket') return 'ticket';
@@ -1052,6 +1054,7 @@
       api('user/activity/fetch').then(function (r) { state.activities = Array.isArray(r.data) ? r.data : []; }).catch(function () {}),
       api('user/checkin/status').then(function (r) { state.checkin = r.data || null; }).catch(function () {}),
       loadTgPromo(),
+      loadCampaign(),
       api('user/speedNotice').then(function (r) { state.speedNotice = (r.data && r.data.active) ? r.data : null; }).catch(function () {}),
       api('user/lottery/status').then(function (r) { state.lottery = r.data || null; }).catch(function () {}),
       api('user/comm/config').then(function (r) { state.userConfig = r.data; }).catch(function () {}),
@@ -1086,6 +1089,7 @@
     if (route === 'knowledge') return state.knowledge != null;
     if (route === 'activity') return state.activities != null;
     if (route === 'lottery') return state.lottery != null;
+    if (route === 'campaign') return state.campaign != null;
     if (route === 'profile') return !!(state.sub && state.sessions);
     if (route === 'devices') return state.sessions != null;
     if (route === 'scale') return state.capacity != null;
@@ -1170,6 +1174,16 @@
       return Promise.all([
         loadDashboardData(false),
         api('user/lottery/status').then(function (r) { state.lottery = r.data || null; })
+      ]);
+    }
+    if (route === 'campaign') {
+      return Promise.all([
+        loadDashboardData(false),
+        loadCampaign(),
+        loadTgPromo(),
+        api('user/checkin/status').then(function (r) { state.checkin = r.data || null; }).catch(function () {}),
+        api('user/lottery/status').then(function (r) { state.lottery = r.data || null; }).catch(function () {}),
+        api('user/recharge/config').then(function (r) { state.recharge = r.data || null; }).catch(function () { state.recharge = null; })
       ]);
     }
     if (route === 'knowledge') {
@@ -3254,7 +3268,7 @@
         '</div>';
     }
 
-    var activityHtml = renderHomeTgPromo() + renderHomeActivities();
+    var activityHtml = renderHomeCampaign() + renderHomeTgPromo() + renderHomeActivities();
     if (pst === 'none') return renderOnboarding(noticeHtml + activityHtml);
 
     return (
@@ -6245,9 +6259,556 @@
     }, 700);
   }
 
+  /* -------------------- 节日活动（冬日福利季）：专属页 #/campaign、首页横幅、打开时弹窗、下雪、圣诞音乐 -------------------- */
+  function loadCampaign() {
+    return api('user/campaign/fetch').then(function (r) {
+      var d = r.data || null;
+      if (d && d.enable) d.clockOffset = (Number(d.now) || 0) - Math.floor(Date.now() / 1000);
+      state.campaign = d;
+    }).catch(function () { state.campaign = null; });
+  }
+  function campaignOn() { return !!(state.campaign && state.campaign.enable); }
+  function campaignNow() {
+    var off = state.campaign && state.campaign.clockOffset ? state.campaign.clockOffset : 0;
+    return Math.floor(Date.now() / 1000) + off;
+  }
+  function cpMd(ts) {
+    var d = new Date(ts * 1000);
+    return pad2(d.getMonth() + 1) + '.' + pad2(d.getDate());
+  }
+  function cpHm(ts) {
+    var d = new Date(ts * 1000);
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  // 倒计时目标：下一场还没开始的闪购 → 正在进行的闪购结束 → 活动结束
+  function campaignCountdown() {
+    var c = state.campaign;
+    var now = campaignNow();
+    var fl = (c.flashes || []);
+    var next = fl.filter(function (f) { return f.status === 'upcoming'; })[0];
+    if (next) return { label: '距' + (next.title.split(/[·\s]/)[0] || '下一场') + '开场', at: next.start_at };
+    var live = fl.filter(function (f) { return f.status === 'ongoing' && f.end_at > now; })[0];
+    if (live) return { label: '距本场结束', at: live.end_at };
+    return { label: '距活动结束', at: c.end_at };
+  }
+  function cpCountdownHtml(at) {
+    var left = Math.max(0, at - campaignNow());
+    var d = Math.floor(left / 86400), h = Math.floor(left % 86400 / 3600), m = Math.floor(left % 3600 / 60), s = left % 60;
+    return (d > 0 ? '<b>' + d + '</b><i>天</i>' : '') + '<b>' + pad2(h) + '</b><i>:</i><b>' + pad2(m) + '</b><i>:</i><b>' + pad2(s) + '</b>';
+  }
+  var campaignTimer = null;
+  function startCampaignTicker() {
+    if (campaignTimer) { clearInterval(campaignTimer); campaignTimer = null; }
+    if (!campaignOn() || (state.route !== 'campaign' && state.route !== 'dashboard')) return;
+    var started = state.route;
+    campaignTimer = setInterval(function () {
+      if (state.route !== started || !campaignOn()) { clearInterval(campaignTimer); campaignTimer = null; return; }
+      var cd = campaignCountdown();
+      document.querySelectorAll('[data-cp-countdown]').forEach(function (el) { el.innerHTML = cpCountdownHtml(cd.at); });
+      document.querySelectorAll('[data-cp-countdown-label]').forEach(function (el) { el.textContent = cd.label; });
+      // 到点（闪购开场、结束）重新拉一次数据，开场后才拿得到码
+      if (cd.at - campaignNow() <= 0 && !state.campaignRefreshing) {
+        state.campaignRefreshing = true;
+        setTimeout(function () {
+          loadCampaign().then(function () { state.campaignRefreshing = false; if (state.route === started) render(); });
+        }, 1500);
+      }
+    }, 1000);
+  }
+
+  // 雪夜插画：星点 + 月亮 + 松林剪影（固定种子，每次渲染一样）
+  function cpSceneSvg(h) {
+    var seed = 7;
+    function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
+    var dots = '';
+    for (var i = 0; i < 46; i++) {
+      dots += '<circle cx="' + (rnd() * 390).toFixed(1) + '" cy="' + (rnd() * (h - 40)).toFixed(1) + '" r="' + (0.5 + rnd() * 1.2).toFixed(1) + '" opacity="' + (0.2 + rnd() * 0.55).toFixed(2) + '"/>';
+    }
+    function pine(x, hh) {
+      var w = hh * 0.62, p = '';
+      for (var k = 0; k < 3; k++) {
+        var top = h - hh + k * hh * 0.26, bw = w * (0.55 + k * 0.22);
+        p += '<path d="M' + x + ' ' + top.toFixed(1) + 'L' + (x - bw / 2).toFixed(1) + ' ' + (top + hh * 0.42).toFixed(1) + 'L' + (x + bw / 2).toFixed(1) + ' ' + (top + hh * 0.42).toFixed(1) + 'Z"/>';
+      }
+      return p + '<rect x="' + (x - 1) + '" y="' + (h - hh * 0.1).toFixed(1) + '" width="2" height="' + (hh * 0.1 + 2).toFixed(1) + '"/>';
+    }
+    return '<svg class="sl-cp-scene" viewBox="0 0 390 ' + h + '" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">' +
+      '<g fill="#fff">' + dots + '</g>' +
+      '<circle cx="330" cy="50" r="20" fill="#F2E9D4" opacity=".92"/><circle cx="338" cy="44" r="18.5" fill="var(--cp-moon-cut)"/>' +
+      '<g fill="var(--cp-pine)">' + pine(252, 66) + pine(294, 92) + pine(338, 60) + pine(372, 82) + '</g>' +
+    '</svg>';
+  }
+
+  function cpMusicBtnHtml(extra) {
+    var c = state.campaign;
+    if (!c || !c.music || !c.music.enable) return '';
+    var on = campaignMusic.playing;
+    return '<button type="button" class="sl-cp-chip' + (on ? ' is-on' : '') + (extra || '') + '" data-action="cp-music" aria-pressed="' + on + '">' +
+      '<span class="sl-cp-eq" aria-hidden="true"><i></i><i></i><i></i></span>' + (on ? '音乐播放中' : '圣诞音乐') + '</button>';
+  }
+  function cpSnowBtnHtml() {
+    if (!state.campaign || !state.campaign.snow) return '';
+    var on = snowWanted();
+    return '<button type="button" class="sl-cp-chip' + (on ? ' is-on' : '') + '" data-action="cp-snow" aria-pressed="' + on + '">' + ICONS.snow + (on ? '下雪中' : '下雪') + '</button>';
+  }
+
+  // 首页：活动期间在活动区最上面放一张雪夜横幅
+  function renderHomeCampaign() {
+    if (!campaignOn() || !state.campaign.home) return '';
+    var c = state.campaign;
+    var cd = campaignCountdown();
+    var lead = c.main ? (c.main.periods.length ? c.main.periods.join('、') + ' ' : '') + c.main.discount : (c.subtitle || '');
+    return (
+      '<div class="sl-cp-home" role="button" tabindex="0" data-nav="campaign" aria-label="' + esc(c.title) + '">' +
+        cpSceneSvg(150) +
+        '<div class="sl-cp-home-body">' +
+          '<span class="sl-cp-eyebrow">' + esc(cpMd(c.start_at)) + ' — ' + esc(cpMd(c.end_at)) + '</span>' +
+          '<b>' + esc(c.title) + '</b>' +
+          '<span class="sl-cp-home-sub">' + esc(lead) + '</span>' +
+          '<span class="sl-cp-cd is-sm"><span data-cp-countdown-label>' + esc(cd.label) + '</span><span class="sl-cp-cd-n" data-cp-countdown>' + cpCountdownHtml(cd.at) + '</span></span>' +
+        '</div>' +
+        '<span class="sl-cp-home-go" aria-hidden="true">›</span>' +
+        (c.music && c.music.enable ? '<div class="sl-cp-home-music">' + cpMusicBtnHtml(' is-sm') + '</div>' : '') +
+      '</div>'
+    );
+  }
+
+  function cpFlashRow(f) {
+    var tagMap = { upcoming: '即将开始', ongoing: '进行中', soldout: '已抢完', ended: '已结束' };
+    var pct = f.total && f.remaining != null ? Math.max(0, Math.min(100, Math.round((f.total - f.remaining) / f.total * 100))) : 0;
+    var right = f.status === 'ongoing' && f.code
+      ? '<div class="sl-cp-flash-code"><code>' + esc(f.code) + '</code><button type="button" class="sl-cp-btn is-sm" data-action="cp-use" data-code="' + esc(f.code) + '">去抢</button></div>'
+      : '<span class="sl-cp-tag' + (f.status === 'ongoing' ? ' is-on' : '') + '">' + tagMap[f.status] + '</span>';
+    var sub = f.status === 'ongoing' && f.remaining != null ? '剩余 ' + f.remaining + (f.total ? ' / ' + f.total : '') + ' 个' : (f.note || '');
+    if (f.status === 'ongoing' && f.plan_names && f.plan_names.length) sub += ' · ' + f.plan_names.join('、');
+    return (
+      '<div class="sl-cp-flash is-' + f.status + '">' +
+        '<div class="sl-cp-flash-dt"><b>' + esc(cpMd(f.start_at)) + '</b><span>' + esc(cpHm(f.start_at)) + '</span></div>' +
+        '<div class="sl-cp-flash-m"><b>' + esc(f.title) + (f.discount && f.title.indexOf(f.discount.replace(' ', '')) === -1 && f.title.indexOf(f.discount) === -1 ? ' · ' + esc(f.discount) : '') + '</b>' +
+          '<span>' + esc(sub) + '</span>' +
+          (f.total ? '<div class="sl-cp-bar"><i style="width:' + pct + '%"></i></div>' : '') +
+        '</div>' + right +
+      '</div>'
+    );
+  }
+
+  function cpStep(done, n, title, desc, action) {
+    return '<div class="sl-cp-step' + (done ? ' is-done' : '') + '">' +
+      '<span class="sl-cp-ck" aria-hidden="true">' + (done ? ICONS.check : n) + '</span>' +
+      '<div class="sl-cp-step-m"><b>' + title + '</b>' + (desc ? '<span>' + desc + '</span>' : '') + '</div>' + (action || '') +
+    '</div>';
+  }
+
+  function cpTelegramCard(t) {
+    if (!t || !t.enable) return '';
+    var link = function (url, label) {
+      return url && isSafeUrl(url) ? '<a class="sl-cp-btn is-ghost is-sm" href="' + esc(url) + '" target="_blank" rel="noopener">' + label + '</a>' : '';
+    };
+    var steps = [
+      cpStep(t.bound, 1, '绑定 Telegram 机器人', t.bound ? '已绑定' : '绑定后机器人才认得你', t.bound ? '' : '<button type="button" class="sl-cp-btn is-sm" data-action="cp-tg-bind">去绑定</button>'),
+      cpStep(t.rewarded, 2, '关注星屿频道', '礼品卡只在频道掉落，记得打开通知', link(t.channel_url, '打开频道'))
+    ];
+    if (t.promo) {
+      steps.push(cpStep(t.claimed, 3, '进群发「' + esc(t.keyword) + '」', t.claimed ? '已领到专属 ' + esc(t.promo_discount) + '码' : '领一张只属于你的 ' + esc(t.promo_discount) + '码',
+        t.claimed ? '<button type="button" class="sl-cp-btn is-ghost is-sm" data-action="open-tg-promo">查看</button>' : '<button type="button" class="sl-cp-btn is-sm" data-action="open-tg-promo">去领取</button>'));
+    } else if (t.group_url) {
+      steps.push(cpStep(false, 3, '加入交流群', '闪购口令群里先发', link(t.group_url, '加入群组')));
+    }
+    var done = (t.bound ? 1 : 0) + (t.rewarded ? 1 : 0) + (t.promo && t.claimed ? 1 : 0);
+    var reward = '';
+    if (t.reward_chances > 0) {
+      reward = t.rewarded
+        ? '<div class="sl-cp-reward is-done">' + ICONS.check + '已领 ' + esc(t.reward_chances) + ' 次翻牌机会</div>'
+        : '<button type="button" class="sl-cp-reward" data-action="cp-tg-reward"' + (t.bound ? '' : ' disabled') + '>' +
+            '<span>绑定并关注频道后，领 <b>' + esc(t.reward_chances) + '</b> 次翻牌机会</span><em>领取</em></button>';
+    }
+    return (
+      '<div class="sl-cp-sec"><span>Telegram 专属福利</span><span>已完成 ' + done + '/' + steps.length + '</span></div>' +
+      '<div class="sl-cp-card">' +
+        '<div class="sl-cp-tg-h"><span class="sl-cp-tg-ic" aria-hidden="true">' + ICONS.send + '</span>' +
+          '<div><b>加入星屿频道和交流群</b><span>礼品卡只在频道掉落，闪购口令群里先发</span></div></div>' +
+        '<div class="sl-cp-steps">' + steps.join('') + '</div>' + reward +
+        (state.campaign.giftcard_note ? '<div class="sl-cp-drop">' + ICONS.gift + '<span>' + esc(state.campaign.giftcard_note) + '</span></div>' : '') +
+      '</div>'
+    );
+  }
+
+  function cpCheckinTile() {
+    var k = state.checkin;
+    if (!k || !k.enable) return '';
+    var days = k.days || [];
+    var streak = Number(k.streak) || 0;
+    var dots = days.map(function (d, i) { return '<i' + (i < streak % (days.length || 1) || (streak && streak % days.length === 0) ? ' class="on"' : '') + '></i>'; }).join('');
+    var btn = k.can_checkin
+      ? '<button type="button" class="sl-cp-btn is-sm is-block" data-action="do-checkin">签到领 ' + esc(checkinMbText(k.today_reward_mb, true)) + '</button>'
+      : '<span class="sl-cp-done">' + ICONS.check + '今天已签到</span>';
+    return '<div class="sl-cp-card sl-cp-mini">' +
+      '<span class="sl-cp-mini-k">连续签到' + (streak ? ' · 第 ' + streak + ' 天' : '') + '</span>' +
+      '<b class="sl-cp-mini-v">+' + esc(checkinMbText(k.today_reward_mb || (days[0] && days[0].mb) || 0, true)) + '</b>' +
+      (dots ? '<div class="sl-cp-dots" aria-hidden="true">' + dots + '</div>' : '') +
+      '<span class="sl-cp-mini-x">抵扣已用流量，不增加套餐上限</span>' + btn +
+    '</div>';
+  }
+  function cpLotteryTile() {
+    var l = state.lottery;
+    if (!l || !l.enable) return '';
+    var left = l.chance ? l.chance.left : 0;
+    var oc = (state.campaign.order_chances || []).map(function (x) { return x.label + ' ' + x.chances + ' 次'; });
+    return '<div class="sl-cp-card sl-cp-mini">' +
+      '<span class="sl-cp-mini-k">' + esc(l.title || '幸运抽奖') + '</span>' +
+      '<b class="sl-cp-mini-v">' + (l.reason ? '<small>' + esc(l.reason) + '</small>' : '剩余 ' + esc(left) + ' 次') + '</b>' +
+      '<span class="sl-cp-mini-x">' + (oc.length ? '下单送：' + esc(oc.join('，')) : '签到、下单都送次数') + '</span>' +
+      '<button type="button" class="sl-cp-btn is-sm is-block' + (left > 0 ? '' : ' is-ghost') + '" data-nav="lottery">' + (left > 0 ? '去翻牌' : '看看奖品') + '</button>' +
+    '</div>';
+  }
+  function cpRechargeCard() {
+    var r = state.recharge;
+    if (!r || !r.enable || !(r.bonus || []).length) return '';
+    return '<div class="sl-cp-sec"><span>余额充值赠送</span><span>赠送部分不参与返佣</span></div>' +
+      '<div class="sl-cp-card sl-cp-chips">' + r.bonus.slice(0, 4).map(function (b) {
+        return '<button type="button" data-action="cp-recharge"><b>' + money2(b.amount) + '</b>送 <em>' + money2(b.bonus) + '</em></button>';
+      }).join('') + '</div>';
+  }
+
+  function renderCampaign() {
+    var c = state.campaign;
+    if (!campaignOn()) {
+      return '<div class="ios-card ios-card-pad" style="text-align:center;padding:40px 20px">' +
+        '<div style="font-size:15px;font-weight:600">活动已结束</div>' +
+        '<div class="sl-muted" style="font-size:12.5px;margin-top:6px">感谢参与，更多活动请看活动中心</div>' +
+        '<button type="button" class="ios-btn ios-btn-primary ios-btn-sm" data-nav="activity" style="margin-top:14px">去活动中心</button></div>';
+    }
+    var cd = campaignCountdown();
+    var m = c.main;
+    var main = m ? (
+      '<div class="sl-cp-sec"><span>长周期专享</span><span>' + esc(m.note || '') + '</span></div>' +
+      '<div class="sl-cp-card sl-cp-ticket">' +
+        '<div class="sl-cp-ticket-l"><b class="sl-cp-big">' + esc(m.discount.replace(' 折', '')) + (m.discount.indexOf('折') !== -1 ? '<small>折</small>' : '') + '</b>' +
+          '<span class="sl-cp-ticket-t">' + esc(m.title || (m.periods.length ? m.periods.join('、') + '通用' : '全部套餐通用')) + '</span>' +
+          '<span class="sl-cp-ticket-s">有效至 ' + esc(cpMd(m.ended_at)) + (m.plan_names.length ? ' · ' + esc(m.plan_names.join('、')) : '') + '</span></div>' +
+        '<div class="sl-cp-ticket-r"><code>' + esc(m.code) + '</code>' +
+          (m.soldout ? '<span class="sl-cp-tag">已用完</span>' : '<button type="button" class="sl-cp-btn is-sm" data-action="cp-use" data-code="' + esc(m.code) + '">去选套餐</button>') +
+          '<button type="button" class="sl-cp-link" data-action="cp-copy" data-code="' + esc(m.code) + '">复制</button></div>' +
+      '</div>'
+    ) : '';
+    var flashes = (c.flashes || []).length ? (
+      '<div class="sl-cp-sec"><span>限时闪购</span><span>' + ((c.flashes[0] && c.flashes[0].total) ? '每场限量 ' + c.flashes[0].total : '开场后才显示口令') + '</span></div>' +
+      '<div class="sl-cp-card sl-cp-flashes">' + c.flashes.map(cpFlashRow).join('') + '</div>'
+    ) : '';
+    var tiles = cpCheckinTile() + cpLotteryTile();
+    return (
+      '<div class="sl-cp">' +
+        '<div class="sl-cp-hero">' + cpSceneSvg(240) +
+          '<div class="sl-cp-hero-body">' +
+            '<span class="sl-cp-eyebrow">Winter · ' + esc(cpMd(c.start_at)) + ' — ' + esc(cpMd(c.end_at)) + '</span>' +
+            '<h2>' + esc(c.title) + '</h2>' +
+            (c.subtitle ? '<p>' + esc(c.subtitle) + '</p>' : '') +
+            '<div class="sl-cp-ctrls">' + cpMusicBtnHtml() + cpSnowBtnHtml() + '</div>' +
+          '</div>' +
+          '<div class="sl-cp-cd"><span data-cp-countdown-label>' + esc(cd.label) + '</span><span class="sl-cp-cd-n" data-cp-countdown>' + cpCountdownHtml(cd.at) + '</span></div>' +
+        '</div>' +
+        main + flashes + cpTelegramCard(c.telegram) +
+        (tiles ? '<div class="sl-cp-grid">' + tiles + '</div>' : '') +
+        cpRechargeCard() +
+        '<p class="sl-cp-foot">活动时间 ' + esc(fmtDate(c.start_at, true)) + ' 至 ' + esc(fmtDate(c.end_at, true)) + '。一张订单只能用一个优惠码；流量奖励用来抵扣已用流量。</p>' +
+      '</div>'
+    );
+  }
+
+  function bindCampaign(root) {
+    root.querySelectorAll('[data-action="cp-use"]').forEach(function (el) {
+      el.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        state.checkoutCoupon = el.getAttribute('data-code');
+        if (state.sheetOpen) closeSheet();
+        navigate('plan');
+        toast('选好套餐后会自动填入优惠码');
+      });
+    });
+    root.querySelectorAll('[data-action="cp-copy"]').forEach(function (el) {
+      el.addEventListener('click', function (ev) { ev.stopPropagation(); copyText(el.getAttribute('data-code'), '优惠码已复制，下单时填入即可'); });
+    });
+    root.querySelectorAll('[data-action="cp-music"]').forEach(function (el) {
+      el.addEventListener('click', function (ev) { ev.stopPropagation(); toggleCampaignMusic(); });
+    });
+    root.querySelectorAll('[data-action="cp-snow"]').forEach(function (el) {
+      el.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        try { localStorage.setItem(SNOW_KEY, snowWanted() ? 'off' : 'on'); } catch (e) {}
+        syncSnow();
+        render();
+      });
+    });
+    root.querySelectorAll('[data-action="cp-tg-bind"]').forEach(function (el) {
+      el.addEventListener('click', function () { openTelegramSheet(); });
+    });
+    root.querySelectorAll('[data-action="cp-recharge"]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        if (state.recharge) openRechargeSheet();
+      });
+    });
+    root.querySelectorAll('[data-action="cp-tg-reward"]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        runBusy(el, '确认中...', function () {
+          return api('user/campaign/telegramReward', { method: 'POST', body: {} }).then(function (r) {
+            toast('已领取 ' + ((r.data && r.data.chances) || '') + ' 次翻牌机会');
+            return Promise.all([loadCampaign(), api('user/lottery/status').then(function (x) { state.lottery = x.data || null; }).catch(function () {})]).then(render);
+          }).catch(function (e) {
+            toast((e && e.message) || '领取失败，请稍后再试', true);
+            if (/关注/.test((e && e.message) || '') && state.campaign && state.campaign.telegram && state.campaign.telegram.channel_url) {
+              setTimeout(function () { toast('先点「打开频道」关注，回来再领', true); }, 1800);
+            }
+          });
+        });
+      });
+    });
+    root.querySelectorAll('.sl-cp-home').forEach(function (el) {
+      el.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); navigate('campaign'); } });
+    });
+  }
+
+  // 首页打开时弹一次（每个活动配置版本每人一次）。优先级：公告 > 节日活动 > 普通活动
+  var CAMPAIGN_POPUP_KEY = 'SL_CAMPAIGN_POPUP';
+  function maybePopupCampaign() {
+    if (state.route !== 'dashboard' || state.sheetOpen || state.activityPopupDone || !campaignOn() || !state.campaign.popup) return false;
+    var c = state.campaign;
+    var key = c.start_at + ':' + c.version;
+    var seen = '';
+    try { seen = localStorage.getItem(CAMPAIGN_POPUP_KEY) || ''; } catch (e) {}
+    if (seen === key) return false;
+    state.activityPopupDone = true;
+    try { localStorage.setItem(CAMPAIGN_POPUP_KEY, key); } catch (e) {}
+    setTimeout(function () {
+      if (state.route === 'dashboard' && !state.sheetOpen) openCampaignPopup();
+    }, 700);
+    return true;
+  }
+  function openCampaignPopup() {
+    var c = state.campaign;
+    var items = [];
+    if (c.main) items.push((c.main.periods.length ? c.main.periods.join('、') : '全部套餐') + ' ' + c.main.discount + (c.main.note ? '，' + c.main.note.split('·')[0].trim() : ''));
+    (c.flashes || []).filter(function (f) { return f.status === 'upcoming' || f.status === 'ongoing'; }).slice(0, 2).forEach(function (f) {
+      items.push(cpMd(f.start_at) + ' ' + cpHm(f.start_at) + ' ' + f.title + (f.total ? '，限量 ' + f.total + ' 个' : ''));
+    });
+    if (c.telegram && c.telegram.enable && c.giftcard_note) items.push('礼品卡只在 Telegram 频道掉落');
+    var tg = c.telegram && c.telegram.enable && c.telegram.channel_url && isSafeUrl(c.telegram.channel_url) ? c.telegram.channel_url : '';
+    var html =
+      '<div class="sl-cp-pop">' +
+        '<div class="sl-cp-hero is-pop">' + cpSceneSvg(190) +
+          '<div class="sl-cp-hero-body"><span class="sl-cp-eyebrow">Winter · ' + esc(cpMd(c.start_at)) + ' — ' + esc(cpMd(c.end_at)) + '</span>' +
+          '<h2>' + esc(c.title) + '</h2>' + (c.subtitle ? '<p>' + esc(c.subtitle) + '</p>' : '') + '</div></div>' +
+        (items.length ? '<ul class="sl-cp-pop-list">' + items.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '') +
+        '<div class="sl-cp-pop-acts">' +
+          '<button type="button" class="ios-btn ios-btn-primary ios-btn-block" data-action="cp-pop-go">查看活动</button>' +
+          (tg ? '<a class="ios-btn ios-btn-gray ios-btn-block" href="' + esc(tg) + '" target="_blank" rel="noopener">' + ICONS.send + '关注 Telegram 频道</a>' : '') +
+          (c.music && c.music.enable ? '<button type="button" class="ios-btn ios-btn-gray ios-btn-block" data-action="cp-pop-music">' + ICONS.music + '来点圣诞音乐</button>' : '') +
+        '</div>' +
+      '</div>';
+    openSheet(c.title, html, function (root) {
+      var go = root.querySelector('[data-action="cp-pop-go"]');
+      if (go) go.addEventListener('click', function () { closeSheet(); navigate('campaign'); });
+      var mu = root.querySelector('[data-action="cp-pop-music"]');
+      if (mu) mu.addEventListener('click', function () { if (!campaignMusic.playing) toggleCampaignMusic(); closeSheet(); });
+    });
+  }
+
+  /* ---- 下雪：一层不挡点击的 canvas，只在活动期的首页和活动页飘；系统开了「减少动态效果」或用户关掉就不飘 ---- */
+  var SNOW_KEY = 'SL_CP_SNOW';
+  var snowFx = { canvas: null, raf: 0, flakes: [], w: 0, h: 0, last: 0 };
+  function snowWanted() {
+    if (!campaignOn() || !state.campaign.snow) return false;
+    var pref = '';
+    try { pref = localStorage.getItem(SNOW_KEY) || ''; } catch (e) {}
+    if (pref === 'off') return false;
+    if (pref !== 'on' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+    return true;
+  }
+  function syncSnow() {
+    var want = snowWanted() && (state.route === 'campaign' || state.route === 'dashboard') && !isAuthRoute(state.route);
+    if (want) startSnow(); else stopSnow();
+  }
+  function startSnow() {
+    if (snowFx.canvas) return;
+    var cv = document.createElement('canvas');
+    cv.className = 'sl-snow';
+    cv.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(cv);
+    snowFx.canvas = cv;
+    resizeSnow();
+    window.addEventListener('resize', resizeSnow);
+    document.addEventListener('visibilitychange', onSnowVisibility);
+    snowFx.last = 0;
+    snowFx.raf = requestAnimationFrame(snowFrame);
+  }
+  function stopSnow() {
+    if (!snowFx.canvas) return;
+    cancelAnimationFrame(snowFx.raf);
+    window.removeEventListener('resize', resizeSnow);
+    document.removeEventListener('visibilitychange', onSnowVisibility);
+    snowFx.canvas.remove();
+    snowFx.canvas = null;
+    snowFx.flakes = [];
+  }
+  function onSnowVisibility() {
+    if (!snowFx.canvas) return;
+    cancelAnimationFrame(snowFx.raf);
+    if (!document.hidden) { snowFx.last = 0; snowFx.raf = requestAnimationFrame(snowFrame); }
+  }
+  function resizeSnow() {
+    var cv = snowFx.canvas;
+    if (!cv) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    snowFx.w = window.innerWidth;
+    snowFx.h = window.innerHeight;
+    cv.width = Math.round(snowFx.w * dpr);
+    cv.height = Math.round(snowFx.h * dpr);
+    cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+    var n = Math.round(Math.min(110, Math.max(36, snowFx.w * snowFx.h / 9000)));
+    snowFx.flakes = [];
+    for (var i = 0; i < n; i++) snowFx.flakes.push(newFlake(true));
+  }
+  function newFlake(anywhere) {
+    var r = 0.8 + Math.random() * 2.2;
+    return {
+      x: Math.random() * snowFx.w,
+      y: anywhere ? Math.random() * snowFx.h : -6,
+      r: r,
+      vy: 14 + r * 11 + Math.random() * 10,      // px/s，大的落得快一点
+      sway: 8 + Math.random() * 16,
+      phase: Math.random() * Math.PI * 2,
+      freq: 0.4 + Math.random() * 0.7,
+      a: 0.35 + Math.random() * 0.5
+    };
+  }
+  function snowFrame(t) {
+    if (!snowFx.canvas) return;
+    var dt = snowFx.last ? Math.min(0.05, (t - snowFx.last) / 1000) : 0;
+    snowFx.last = t;
+    var ctx = snowFx.canvas.getContext('2d');
+    ctx.clearRect(0, 0, snowFx.w, snowFx.h);
+    var dark = document.documentElement.classList.contains('dark') || state.route === 'campaign';
+    var rgb = dark ? '255,255,255' : '150,175,205';
+    for (var i = 0; i < snowFx.flakes.length; i++) {
+      var f = snowFx.flakes[i];
+      f.y += f.vy * dt;
+      f.phase += f.freq * dt;
+      var x = f.x + Math.sin(f.phase) * f.sway;
+      if (f.y - f.r > snowFx.h) { snowFx.flakes[i] = newFlake(false); continue; }
+      ctx.beginPath();
+      ctx.fillStyle = 'rgba(' + rgb + ',' + f.a.toFixed(2) + ')';
+      ctx.arc(x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    snowFx.raf = requestAnimationFrame(snowFrame);
+  }
+
+  /* ---- 圣诞音乐：浏览器不允许自动出声，只在用户点按钮后播放。
+     默认用 Web Audio 合成八音盒版《Jingle Bells》（曲子是公版，声音是代码现合成的，没有录音版权问题）；
+     后台填了音频链接就循环播放那个文件。 ---- */
+  var campaignMusic = { playing: false, ctx: null, gain: null, timer: null, next: 0, idx: 0, audio: null };
+  // [音名, 拍数]；R 是休止。副歌两遍，结尾留一拍再循环
+  var JINGLE = [
+    ['E5', 1], ['E5', 1], ['E5', 2], ['E5', 1], ['E5', 1], ['E5', 2], ['E5', 1], ['G5', 1], ['C5', 1.5], ['D5', 0.5], ['E5', 4],
+    ['F5', 1], ['F5', 1], ['F5', 1.5], ['F5', 0.5], ['F5', 1], ['E5', 1], ['E5', 1], ['E5', 0.5], ['E5', 0.5], ['E5', 1], ['D5', 1], ['D5', 1], ['E5', 1], ['D5', 2], ['G5', 2],
+    ['E5', 1], ['E5', 1], ['E5', 2], ['E5', 1], ['E5', 1], ['E5', 2], ['E5', 1], ['G5', 1], ['C5', 1.5], ['D5', 0.5], ['E5', 4],
+    ['F5', 1], ['F5', 1], ['F5', 1], ['F5', 1], ['F5', 1], ['E5', 1], ['E5', 1], ['E5', 0.5], ['E5', 0.5], ['G5', 1], ['G5', 1], ['F5', 1], ['D5', 1], ['C5', 4], ['R', 2]
+  ];
+  var NOTE_HZ = { C4: 261.63, G4: 392.0, C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99 };
+  var BEAT = 0.36;   // 秒/拍，约 166 BPM
+  function toggleCampaignMusic() {
+    if (campaignMusic.playing) stopCampaignMusic(); else startCampaignMusic();
+    document.querySelectorAll('[data-action="cp-music"]').forEach(function (el) {
+      el.classList.toggle('is-on', campaignMusic.playing);
+      el.setAttribute('aria-pressed', String(campaignMusic.playing));
+      var label = el.lastChild;
+      if (label && label.nodeType === 3) label.textContent = campaignMusic.playing ? '音乐播放中' : '圣诞音乐';
+    });
+  }
+  function startCampaignMusic() {
+    var c = state.campaign;
+    if (!c || !c.music || !c.music.enable) return;
+    if (c.music.url && isSafeUrl(c.music.url)) {
+      if (!campaignMusic.audio) {
+        campaignMusic.audio = new Audio(c.music.url);
+        campaignMusic.audio.loop = true;
+        campaignMusic.audio.volume = 0.55;
+      }
+      campaignMusic.audio.play().then(function () { campaignMusic.playing = true; }).catch(function () { toast('音乐加载失败', true); campaignMusic.playing = false; });
+      campaignMusic.playing = true;
+      return;
+    }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { toast('当前浏览器不支持播放', true); return; }
+    if (!campaignMusic.ctx) {
+      campaignMusic.ctx = new AC();
+      campaignMusic.gain = campaignMusic.ctx.createGain();
+      campaignMusic.gain.gain.value = 0.5;
+      campaignMusic.gain.connect(campaignMusic.ctx.destination);
+    }
+    var ctx = campaignMusic.ctx;
+    if (ctx.state === 'suspended') ctx.resume();
+    campaignMusic.gain.gain.cancelScheduledValues(ctx.currentTime);
+    campaignMusic.gain.gain.setValueAtTime(0.5, ctx.currentTime);
+    campaignMusic.playing = true;
+    campaignMusic.idx = 0;
+    campaignMusic.next = ctx.currentTime + 0.08;
+    scheduleJingle();
+    campaignMusic.timer = setInterval(scheduleJingle, 120);
+  }
+  function stopCampaignMusic() {
+    campaignMusic.playing = false;
+    if (campaignMusic.timer) { clearInterval(campaignMusic.timer); campaignMusic.timer = null; }
+    if (campaignMusic.audio) campaignMusic.audio.pause();
+    if (campaignMusic.ctx && campaignMusic.gain) {
+      var now = campaignMusic.ctx.currentTime;
+      campaignMusic.gain.gain.cancelScheduledValues(now);
+      campaignMusic.gain.gain.setValueAtTime(campaignMusic.gain.gain.value, now);
+      campaignMusic.gain.gain.linearRampToValueAtTime(0, now + 0.25);
+    }
+  }
+  // 往前排 0.5 秒的音符（标准的 lookahead 调度，切后台也不会乱拍）
+  function scheduleJingle() {
+    var ctx = campaignMusic.ctx;
+    if (!ctx || !campaignMusic.playing) return;
+    while (campaignMusic.next < ctx.currentTime + 0.5) {
+      var n = JINGLE[campaignMusic.idx];
+      var dur = n[1] * BEAT;
+      if (n[0] !== 'R') {
+        musicBoxNote(NOTE_HZ[n[0]], campaignMusic.next, dur, 0.22);
+        // 每小节第一拍垫一个低音
+        if (campaignMusic.beatPos % 4 === 0) musicBoxNote(campaignMusic.idx >= 11 && campaignMusic.idx < 26 ? NOTE_HZ.G4 : NOTE_HZ.C4, campaignMusic.next, BEAT * 2, 0.08);
+      }
+      campaignMusic.beatPos = ((campaignMusic.beatPos || 0) + n[1]) % 4;
+      campaignMusic.next += dur;
+      campaignMusic.idx = (campaignMusic.idx + 1) % JINGLE.length;
+      if (campaignMusic.idx === 0) campaignMusic.beatPos = 0;
+    }
+  }
+  function musicBoxNote(hz, at, dur, vol) {
+    var ctx = campaignMusic.ctx;
+    var env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, at);
+    env.gain.exponentialRampToValueAtTime(vol, at + 0.008);
+    env.gain.exponentialRampToValueAtTime(0.0001, at + Math.max(0.5, dur * 1.6));
+    env.connect(campaignMusic.gain);
+    [[1, 'sine', 1], [2, 'sine', 0.3], [4, 'triangle', 0.08]].forEach(function (p) {
+      var o = ctx.createOscillator();
+      var g = ctx.createGain();
+      o.type = p[1];
+      o.frequency.value = hz * p[0];
+      g.gain.value = p[2];
+      o.connect(g);
+      g.connect(env);
+      o.start(at);
+      o.stop(at + Math.max(0.55, dur * 1.7));
+    });
+  }
+
   /* -------------------- Shell & Liquid Glass Draggable Dock -------------------- */
   // 二级页 → 返回目标（手机端顶栏显示「‹ 目标页名」，没有站内历史时直接跳过去）
-  var SUB_ROUTES = { scale: 'profile', devices: 'profile', order: 'profile', invite: 'profile', traffic: 'dashboard', knowledge: 'profile', activity: 'dashboard', lottery: 'activity' };
+  var SUB_ROUTES = { scale: 'profile', devices: 'profile', order: 'profile', invite: 'profile', traffic: 'dashboard', knowledge: 'profile', activity: 'dashboard', lottery: 'activity', campaign: 'dashboard' };
 
   function pageTitle(route) {
     var map = {
@@ -6262,6 +6823,7 @@
       devices: '登录设备',
       scale: '用户规模',
       activity: '活动中心',
+      campaign: (state.campaign && state.campaign.title) || '节日活动',
       lottery: (state.lottery && state.lottery.title) || '幸运抽奖',
       profile: '我的'
     };
@@ -6517,6 +7079,8 @@
 
     if (isAuthRoute(state.route)) {
       hideLiquidDock();
+      stopSnow();
+      if (campaignMusic.playing) stopCampaignMusic();
       root.innerHTML = renderAuth(state.route);
       bindAuthEvents();
       return;
@@ -6545,6 +7109,7 @@
     else if (state.route === 'knowledge') bodyHtml = renderKnowledge();
     else if (state.route === 'activity') bodyHtml = renderActivities();
     else if (state.route === 'lottery') bodyHtml = renderLottery();
+    else if (state.route === 'campaign') bodyHtml = renderCampaign();
     else if (state.route === 'profile') bodyHtml = renderProfile();
     else if (state.route === 'devices') bodyHtml = renderDevices();
     else if (state.route === 'scale') bodyHtml = renderScale();
@@ -6856,7 +7421,11 @@
     document.querySelectorAll('[data-action="traffic-tip"]').forEach(function (el) {
       el.addEventListener('click', function (ev) { ev.stopPropagation(); openTrafficRewardTip(); });
     });
-    if (state.route === 'dashboard' && !state.loadingRoute && !maybePopupNotice()) maybePopupActivity();
+    if (state.route === 'dashboard' && !state.loadingRoute && !maybePopupNotice() && !maybePopupCampaign()) maybePopupActivity();
+    var cpMain = document.querySelector('.sl-content');
+    if (cpMain) bindCampaign(cpMain);
+    syncSnow();
+    startCampaignTicker();
     document.querySelectorAll('[data-action="open-notice-list"]').forEach(function (el) {
       el.addEventListener('click', function () {
         // 只有 1 条公告时「详情」直接打开这条，不多绕一层列表

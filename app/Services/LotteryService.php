@@ -499,7 +499,14 @@ class LotteryService
      */
     public static function grantChance(int $userId, string $source, int $refId): int
     {
-        $amount = (int) (self::settings()['chance_' . $source] ?? 0);
+        return self::grantChanceAmount($userId, $source, $refId, (int) (self::settings()['chance_' . $source] ?? 0));
+    }
+
+    /**
+     * 按指定次数发机会（节日活动按订单周期送、Telegram 任务送）。规则同 grantChance。
+     */
+    public static function grantChanceAmount(int $userId, string $source, int $refId, int $amount): int
+    {
         if ($amount <= 0 || !self::running()) {
             return 0;
         }
@@ -536,7 +543,13 @@ class LotteryService
             if ((int) $order->plan_id === InviteRewardService::trialPlanId() || $order->period === Plan::PERIOD_RESET_TRAFFIC) {
                 return;
             }
-            self::grantChance((int) $order->user_id, 'order', (int) $order->id);
+            // 节日活动期间按订单周期送（没配这个周期就沿用抽奖设置）
+            $campaign = CampaignService::orderChances($order->period);
+            if ($campaign !== null) {
+                self::grantChanceAmount((int) $order->user_id, 'order', (int) $order->id, $campaign);
+            } else {
+                self::grantChance((int) $order->user_id, 'order', (int) $order->id);
+            }
 
             $user = User::find($order->user_id);
             if ($user && $user->invite_user_id) {

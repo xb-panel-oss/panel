@@ -21,7 +21,7 @@ class AdminPermission
         'tickets' => ['label' => '工单', 'desc' => '回复和关闭工单、快捷回复', 'prefixes' => ['ticket/']],
         'finance' => ['label' => '财务', 'desc' => '优惠券、礼品卡、邀请奖励、佣金、余额流水、余额充值', 'prefixes' => ['coupon/', 'gift-card/', 'invite-reward/', 'commission/', 'balance/', 'recharge/']],
         'servers' => ['label' => '套餐与节点', 'desc' => '套餐、节点、服务器、VPS 资产、权限组、路由、节点趋势、限速规则、测速客户端', 'prefixes' => ['plan/', 'server/', 'vps/', 'speed-limit/', 'speedtest-app/']],
-        'content' => ['label' => '内容与活动', 'desc' => '活动、签到、抽奖、自动营销、公告、知识库', 'prefixes' => ['activity/', 'checkin/', 'lottery/', 'marketing/', 'notice/', 'knowledge/']],
+        'content' => ['label' => '内容与活动', 'desc' => '活动、节日活动、签到、抽奖、自动营销、公告、知识库', 'prefixes' => ['activity/', 'campaign/', 'checkin/', 'lottery/', 'marketing/', 'notice/', 'knowledge/']],
         'mail' => ['label' => '邮件', 'desc' => '邮件模板、邮件记录、定时群发', 'prefixes' => ['mail/']],
         'system' => ['label' => '系统设置', 'desc' => '系统配置、支付、主题、插件、系统状态和操作日志', 'prefixes' => ['config/', 'payment/', 'theme/', 'plugin/', 'system/']],
     ];

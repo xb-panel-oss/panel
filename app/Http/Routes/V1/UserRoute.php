@@ -2,6 +2,7 @@
 namespace App\Http\Routes\V1;
 
 use App\Http\Controllers\V1\User\ActivityController;
+use App\Http\Controllers\V1\User\CampaignController;
 use App\Http\Controllers\V1\User\CapacityController;
 use App\Http\Controllers\V1\User\CheckinController;
 use App\Http\Controllers\V1\User\RechargeController;
@@ -70,6 +71,8 @@ class UserRoute
             // 活动
             $router->get('/activity/fetch', [ActivityController::class, 'fetch']);
             $router->post('/activity/track', [ActivityController::class, 'track']);
+            $router->get('/campaign/fetch', [CampaignController::class, 'fetch']);
+            $router->post('/campaign/telegramReward', [CampaignController::class, 'telegramReward']);
             $router->get('/recharge/config', [RechargeController::class, 'config']);
             $router->post('/recharge/save', [RechargeController::class, 'save']);
             $router->post('/recharge/checkout', [RechargeController::class, 'checkout']);

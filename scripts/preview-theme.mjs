@@ -246,6 +246,8 @@ function demoGet(url) {
       };
     }
     case 'user/lottery/status': return lotteryStatus();
+    // 节日活动：PREVIEW_CAMPAIGN=off 关闭；=live 圣诞闪购进行中
+    case 'user/campaign/fetch': return campaignStatus();
     case 'user/lottery/records': return demoLottery.records.filter(r => r.prize_id);
     default: return undefined;
   }
@@ -261,6 +263,30 @@ let demoSessionList = [
   { id: 12, is_current: false, has_device_info: false, device: { type: 'unknown', os: null, browser: null, label: '未知设备' }, ip: null, login_ip: null, region: null, created_at: demoNow - 120 * 86400, last_used_at: demoNow - 100 * 86400 },
 ];
 function demoSessions() { return demoSessionList; }
+
+// 演示节日活动（冬日福利季）：主码 + 两场闪购 + Telegram 任务
+const demoCampaign = { rewarded: false };
+function campaignStatus() {
+  const mode = process.env.PREVIEW_CAMPAIGN || '';
+  if (mode === 'off') return { enable: false };
+  const t = Math.floor(Date.now() / 1000);
+  const live = mode === 'live';
+  const xmasStart = live ? t - 3600 : t + 4 * 86400 + 17 * 3600 + 5 * 60 + 42;
+  return {
+    enable: true, title: '星屿冬日福利季', subtitle: '圣诞与新年，一起过',
+    start_at: t - 86400, end_at: t + 13 * 86400, now: t, popup: true, home: true, snow: true,
+    music: { enable: true, url: '', start_at: 0, end_at: 0 },
+    main: { code: 'WINTER26', discount: '8.5 折', title: '季付、半年付、年付通用', note: '每人 1 次 · 月付不参与', ended_at: t + 13 * 86400, periods: ['季付', '半年付', '年付'], plan_names: [], soldout: false },
+    flashes: [
+      { title: '圣诞场 · 精品 8 折', note: '群里提前 10 分钟公布口令', start_at: xmasStart, end_at: xmasStart + 2 * 86400, status: live ? 'ongoing' : 'upcoming', discount: '8 折', code: live ? 'XMAS80' : null, total: 50, remaining: live ? 32 : null, plan_names: live ? ['精品香港', '精品畅享'] : [] },
+      { title: '元旦场 · 精品 8 折', note: '跨年夜开场，到 01.02 结束', start_at: xmasStart + 7 * 86400, end_at: xmasStart + 9 * 86400, status: 'upcoming', discount: '8 折', code: null, total: 50, remaining: null, plan_names: [] }
+    ],
+    giftcard_note: '礼品卡掉落：12.24、12.25、12.31、01.01 晚 8 点，每次 20 张，先到先得',
+    telegram: { enable: true, bound: true, channel_url: 'https://t.me/starLink2817', group_url: 'https://t.me/demo_group', promo: true, promo_discount: '9 折', keyword: '优惠码', claimed: false, reward_chances: 2, rewarded: demoCampaign.rewarded },
+    order_chances: [{ period: 'monthly', label: '月付', chances: 1 }, { period: 'quarterly', label: '季付', chances: 3 }, { period: 'yearly', label: '年付', chances: 10 }],
+    version: 'demo1'
+  };
+}
 
 // 演示抽奖：每天 1 次免费 + 2 次额外机会
 const demoLottery = {
@@ -354,6 +380,11 @@ async function handleApiPost(url, req, res) {
     return;
   }
 
+  if (endpoint === 'user/campaign/telegramReward') {
+    demoCampaign.rewarded = true;
+    res.end(JSON.stringify({ data: { chances: 2 } }));
+    return;
+  }
   if (endpoint === 'user/checkin') {
     if (demoCheckin.checked) {
       res.statusCode = 400;

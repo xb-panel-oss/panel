@@ -40,7 +40,9 @@ class ActivityController extends Controller
     /** 关联优惠码下拉：只列管理员建的券（不含用户的专属邀请码） */
     public function coupons()
     {
+        // 不列 Telegram 群领的个人专属码（only_user_id），只列可以给活动用的公共码
         $rows = Coupon::whereNull('user_id')
+            ->whereNull('only_user_id')
             ->orderByDesc('id')
             ->limit(300)
             ->get(['id', 'name', 'code', 'type', 'value', 'show', 'started_at', 'ended_at', 'limit_plan_ids', 'limit_period']);

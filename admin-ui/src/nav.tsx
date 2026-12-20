@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Activity, UsersRound, Award, Banknote, DatabaseBackup, BellRing, BookOpen, Boxes, CalendarCheck, ChartColumnBig, ChartSpline, CreditCard, Dices, FileText, Gauge, Gift, HandCoins, HardDrive, Inbox, LayoutDashboard, MailCheck, Megaphone, MonitorSmartphone, Network, Palette, Plug, Receipt, RotateCcw, Route, Server, Settings, Shield, ShieldAlert, ShieldCheck, Sparkles, Tags, Ticket, UserCog, Users, Wallet, Waypoints } from 'lucide-react';
+import { Activity, UsersRound, Award, Banknote, DatabaseBackup, BellRing, BookOpen, Boxes, CalendarCheck, ChartColumnBig, ChartSpline, CreditCard, Dices, FileText, Gauge, Gift, HandCoins, HardDrive, Inbox, LayoutDashboard, MailCheck, Megaphone, MonitorSmartphone, Network, Palette, Plug, Receipt, RotateCcw, Route, Server, Settings, Shield, ShieldAlert, ShieldCheck, Snowflake, Sparkles, Tags, Ticket, UserCog, Users, Wallet, Waypoints } from 'lucide-react';
 import { getSettings } from './lib/api';
 import { canAccessPath, type AdminPerm } from './lib/permissions';
 
@@ -77,6 +77,7 @@ function allNav(): NavGroup[] {
       label: '内容与活动',
       items: [
         { label: '活动管理', icon: <Sparkles size={18} />, to: '/activities' },
+        { label: '节日活动', icon: <Snowflake size={18} />, to: '/campaign' },
         { label: '每日签到', icon: <CalendarCheck size={18} />, to: '/checkin' },
         { label: '幸运抽奖', icon: <Dices size={18} />, to: '/lottery' },
         { label: '自动营销', icon: <MailCheck size={18} />, to: '/marketing' },
