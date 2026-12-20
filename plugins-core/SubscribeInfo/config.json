@@ -1,0 +1,19 @@
+{
+    "name": "订阅信息行",
+    "code": "subscribe_info",
+    "type": "feature",
+    "version": "1.0.0",
+    "description": "在订阅节点列表顶部插入官网/提示等静态信息行（克隆香港直连节点，用户误选也能正常连接）",
+    "author": "StarLink",
+    "require": {
+        "xboard": ">=1.0.0"
+    },
+    "config": {
+        "lines": {
+            "type": "text",
+            "default": "官网：go.sp1128.top\n如连不上 请更新订阅或提交工单\n禁BT下载 违规封号",
+            "label": "静态信息行",
+            "description": "每行一条，插入到订阅节点列表顶部（动态的剩余流量/重置/到期行由后台「在订阅中展示订阅信息」开关控制，显示在这些行上方）"
+        }
+    }
+}
