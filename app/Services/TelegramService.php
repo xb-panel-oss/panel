@@ -115,6 +115,11 @@ class TelegramService
      */
     protected function chatDefaultPermissions(int $chatId): ?array
     {
+        // 夜间模式期间群默认权限被临时收紧，解禁时要按白天的权限给，否则解禁后一直发不了图
+        $nightSaved = Cache::get("tg_night_saved:{$chatId}");
+        if (is_array($nightSaved) && !empty($nightSaved)) {
+            return $nightSaved;
+        }
         $key = "tg_chat_default_permissions:{$chatId}";
         $cached = Cache::get($key);
         if (is_array($cached)) {
@@ -137,6 +142,101 @@ class TelegramService
             return $permissions;
         }
         return null;
+    }
+
+    /**
+     * 发带按钮的消息（inline keyboard），返回消息 id。
+     * $buttons：二维数组，每个按钮 ['text' => ..., 'callback_data' => ...] 或 ['text' => ..., 'url' => ...]。
+     */
+    public function sendMessageWithButtons(int $chatId, string $text, array $buttons, string $parseMode = '', ?int $replyToMessageId = null): ?int
+    {
+        $params = $this->buildSendMessageParams($chatId, $text, $parseMode, $replyToMessageId);
+        $params['reply_markup'] = json_encode(['inline_keyboard' => $buttons], JSON_UNESCAPED_UNICODE);
+        $result = $this->request('sendMessage', $params);
+        $messageId = $result->result->message_id ?? null;
+        return $messageId !== null ? (int) $messageId : null;
+    }
+
+    /**
+     * 修改已发消息的文字；$buttons 为 null 表示去掉按钮。
+     * 内容没变时 Telegram 会报 "message is not modified"，这里忽略。
+     */
+    public function editMessageText(int $chatId, int $messageId, string $text, ?array $buttons = null, string $parseMode = ''): void
+    {
+        $params = [
+            'chat_id' => $chatId,
+            'message_id' => $messageId,
+            'text' => $parseMode === 'markdown' ? str_replace('_', '\_', $text) : $text,
+            'parse_mode' => $parseMode ?: null,
+            'reply_markup' => json_encode(['inline_keyboard' => $buttons ?? []], JSON_UNESCAPED_UNICODE),
+        ];
+        try {
+            $this->request('editMessageText', $params);
+        } catch (ApiException $e) {
+            if (!str_contains($e->getMessage(), 'message is not modified')) {
+                throw $e;
+            }
+        }
+    }
+
+    /** 回应按钮点击（不回应的话用户那边按钮会一直转圈）。$alert=true 时弹窗显示。 */
+    public function answerCallbackQuery(string $callbackQueryId, string $text = '', bool $alert = false): void
+    {
+        $this->request('answerCallbackQuery', [
+            'callback_query_id' => $callbackQueryId,
+            'text' => $text,
+            'show_alert' => $alert ? 'true' : 'false',
+        ]);
+    }
+
+    /**
+     * 发 Telegram 自带的骰子类动画，点数由 Telegram 决定（机器人和用户都改不了）。
+     * 返回点数（🎲🎯🎳 为 1–6，🏀⚽ 为 1–5）和消息 id。
+     *
+     * @return array{value: int, message_id: int|null}
+     */
+    public function sendDice(int $chatId, string $emoji = '🎲', ?int $replyToMessageId = null): array
+    {
+        $params = ['chat_id' => $chatId, 'emoji' => $emoji];
+        if ($replyToMessageId) {
+            $params['reply_to_message_id'] = $replyToMessageId;
+            $params['allow_sending_without_reply'] = true;
+        }
+        $result = $this->request('sendDice', $params);
+        $messageId = $result->result->message_id ?? null;
+        return [
+            'value' => (int) ($result->result->dice->value ?? 0),
+            'message_id' => $messageId !== null ? (int) $messageId : null,
+        ];
+    }
+
+    public function pinChatMessage(int $chatId, int $messageId): void
+    {
+        $this->request('pinChatMessage', [
+            'chat_id' => $chatId,
+            'message_id' => $messageId,
+            'disable_notification' => 'true',
+        ]);
+    }
+
+    /**
+     * 设置全群普通成员默认权限（夜间模式用）。改完清掉默认权限缓存，解禁时按新权限算。
+     */
+    public function setChatPermissions(int $chatId, array $permissions): void
+    {
+        $this->request('setChatPermissions', [
+            'chat_id' => $chatId,
+            'permissions' => json_encode($permissions),
+            'use_independent_chat_permissions' => 'true',
+        ]);
+        Cache::forget("tg_chat_default_permissions:{$chatId}");
+    }
+
+    /** 群当前的默认成员权限（不走缓存）；查询失败返回 null。 */
+    public function currentChatPermissions(int $chatId): ?array
+    {
+        Cache::forget("tg_chat_default_permissions:{$chatId}");
+        return $this->chatDefaultPermissions($chatId);
     }
 
     public function getChat(int $chatId): object

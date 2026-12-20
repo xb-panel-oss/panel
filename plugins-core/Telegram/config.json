@@ -157,6 +157,204 @@
             "default": "",
             "label": "群组邀请链接",
             "description": "首页模块「加入群组」按钮的链接；留空使用系统设置里的 Telegram 群组地址"
+        },
+        "group_main_chat_id": {
+            "type": "string",
+            "default": "",
+            "label": "主群 ID",
+            "description": "夜间模式、定时消息、每日一题、周榜发到这个群，掷骰子只在这个群可用；数字 id（-100 开头）。留空则用「群领优惠码」里的群 ID；都没填时这些定时功能不运行"
+        },
+        "group_admin_cmd_enable": {
+            "type": "boolean",
+            "default": true,
+            "label": "群管理员命令",
+            "description": "群管理员回复某人消息后发 /warn /mute 30m /unmute /kick /ban /unban /del 等处理；发 /adminhelp 看全部命令。命令消息自动删除"
+        },
+        "group_warn_limit": {
+            "type": "string",
+            "default": "3",
+            "label": "警告上限",
+            "description": "警告满几次自动禁言（违禁词也计警告）"
+        },
+        "group_warn_mute": {
+            "type": "string",
+            "default": "1d",
+            "label": "警告满后禁言时长",
+            "description": "如 30m / 2h / 1d"
+        },
+        "group_banned_words": {
+            "type": "text",
+            "default": "",
+            "label": "违禁词",
+            "description": "一行一个（也可用逗号分隔），不区分大小写、忽略空格和符号；非管理员发了直接删并记一次警告。留空不检查"
+        },
+        "group_report_enable": {
+            "type": "boolean",
+            "default": true,
+            "label": "群举报",
+            "description": "成员回复可疑消息发 /report，机器人私聊通知管理员（已绑定 Telegram 的管理员/客服）"
+        },
+        "group_report_threshold": {
+            "type": "string",
+            "default": "3",
+            "label": "举报自动删除人数",
+            "description": "同一条消息被几个人举报就先自动删掉，等管理员复核"
+        },
+        "group_clean_service_enable": {
+            "type": "boolean",
+            "default": true,
+            "label": "清理系统提示",
+            "description": "自动删掉「XX 离开了群」「置顶了消息」「修改了群名」等系统提示"
+        },
+        "group_night_enable": {
+            "type": "boolean",
+            "default": false,
+            "label": "夜间模式",
+            "description": "到点自动收紧全群发言权限，到点恢复。需要主群 ID，机器人要有修改群权限"
+        },
+        "group_night_start": {
+            "type": "string",
+            "default": "01:00",
+            "label": "夜间模式开始",
+            "description": "24 小时制，如 01:00"
+        },
+        "group_night_end": {
+            "type": "string",
+            "default": "07:00",
+            "label": "夜间模式结束",
+            "description": "24 小时制，可跨零点（如 23:00 到 07:00）"
+        },
+        "group_night_mode": {
+            "type": "string",
+            "default": "text",
+            "label": "夜间模式方式",
+            "description": "text = 只能发文字（禁图片/视频/文件/贴纸）；mute = 全员不能发言"
+        },
+        "group_schedule_messages": {
+            "type": "text",
+            "default": "",
+            "label": "定时消息",
+            "description": "一行一条：「09:00 | 内容」或「09:00 | 置顶 | 内容」，内容里写 \\n 换行；每天到点发到主群"
+        },
+        "group_schedule_delete_previous": {
+            "type": "boolean",
+            "default": true,
+            "label": "定时消息删除上一条",
+            "description": "同一条定时消息发新的时删掉昨天那条，群里不堆积"
+        },
+        "group_expire_enable": {
+            "type": "boolean",
+            "default": false,
+            "label": "过期用户处理",
+            "description": "已绑定 Telegram 的用户套餐到期还在主群里：先私聊提醒续费，超过宽限天数禁言（或移出）；续费后自动恢复。每小时检查一次"
+        },
+        "group_expire_grace_days": {
+            "type": "string",
+            "default": "3",
+            "label": "到期宽限天数",
+            "description": "到期后几天内续费不处理；0 表示到期就处理"
+        },
+        "group_expire_action": {
+            "type": "string",
+            "default": "mute",
+            "label": "到期处理方式",
+            "description": "mute = 禁言（续费后自动解禁）；kick = 移出群组（续费后自己重新进群）"
+        },
+        "group_checkin_enable": {
+            "type": "boolean",
+            "default": true,
+            "label": "群签到 /checkin",
+            "description": "群里或私聊发 /checkin 签到，规则和奖励跟网站签到一样（网站签到需开启）"
+        },
+        "group_dice_enable": {
+            "type": "boolean",
+            "default": true,
+            "label": "掷骰子 /dice",
+            "description": "群里发 /dice，机器人掷 Telegram 自带的骰子（点数由 Telegram 决定），按点数奖励流量（抵扣已用流量）。需绑定账号且套餐有效"
+        },
+        "group_dice_rewards": {
+            "type": "string",
+            "default": "0,50,100,200,300,500",
+            "label": "骰子奖励（MB）",
+            "description": "1–6 点各自奖励多少 MB，逗号分隔"
+        },
+        "group_dice_daily_limit": {
+            "type": "string",
+            "default": "1",
+            "label": "骰子每人每天次数",
+            "description": ""
+        },
+        "group_dice_daily_cap_mb": {
+            "type": "string",
+            "default": "5120",
+            "label": "骰子全群每天奖池（MB）",
+            "description": "全群每天最多发多少 MB，发完当天不能再掷；0 表示不限"
+        },
+        "group_red_packet_enable": {
+            "type": "boolean",
+            "default": true,
+            "label": "流量红包 /hongbao",
+            "description": "群管理员发 /hongbao 10G 10 祝福语，群友点按钮拼手气抢，流量抵扣已用流量；24 小时没抢完作废"
+        },
+        "group_giveaway_enable": {
+            "type": "boolean",
+            "default": true,
+            "label": "群抽奖 /giveaway",
+            "description": "群管理员发 /giveaway 30m 3 1G 标题，群友点按钮参与，到点自动开奖发奖（奖品 1G/500M 流量或 5元 余额；写其他文字需人工发奖）"
+        },
+        "group_rank_enable": {
+            "type": "boolean",
+            "default": true,
+            "label": "活跃榜 /rank",
+            "description": "统计主群每周有效发言（命令和刷屏不算），每周定时发榜（附连续签到榜）并给前几名发流量；群里发 /rank 看实时榜"
+        },
+        "group_rank_weekday": {
+            "type": "string",
+            "default": "7",
+            "label": "周榜发榜星期",
+            "description": "1–7，7 = 周日"
+        },
+        "group_rank_time": {
+            "type": "string",
+            "default": "21:00",
+            "label": "周榜发榜时间",
+            "description": ""
+        },
+        "group_rank_rewards_mb": {
+            "type": "string",
+            "default": "1024,512,256",
+            "label": "周榜奖励（MB）",
+            "description": "第 1、2、3… 名各奖多少 MB，逗号分隔；需绑定账号且套餐有效"
+        },
+        "group_quiz_enable": {
+            "type": "boolean",
+            "default": false,
+            "label": "每日一题",
+            "description": "每天定时在主群出一道选择题，第一个答对的人奖励流量；每人每题一次机会。管理员也可以在群里发 /quiz 立即出题"
+        },
+        "group_quiz_time": {
+            "type": "string",
+            "default": "20:00",
+            "label": "每日一题时间",
+            "description": ""
+        },
+        "group_quiz_minutes": {
+            "type": "string",
+            "default": "60",
+            "label": "答题时长（分钟）",
+            "description": "超时没人答对就公布答案"
+        },
+        "group_quiz_reward_mb": {
+            "type": "string",
+            "default": "500",
+            "label": "答对奖励（MB）",
+            "description": ""
+        },
+        "group_quiz_questions": {
+            "type": "text",
+            "default": "订阅链接相当于账号密码，下面哪种做法是对的？|发到群里让大家帮忙看|只在自己设备和私聊机器人里用|分享给朋友一起用|2\n怀疑订阅链接被别人拿到了，第一步应该？|重置订阅链接|换个客户端|什么都不用做|1\n晚高峰觉得卡，最先该试哪个？|卸载客户端|在客户端里换一个节点|重启路由器三次|2\n客户端里节点全部超时，先做什么？|刷新/更新一次订阅|删掉所有节点|改系统时间|1\n下面哪个是 Telegram 里查自己流量的命令（私聊机器人）？|/traffic|/price|/nodes|1\n想在 Telegram 里拿最新订阅链接，私聊机器人发什么？|/start|/getlatesturl|/help|2\n签到奖励的流量是怎么发的？|直接提高流量上限|抵扣本期已用流量|下个月才生效|2\n手机系统时间不准，可能导致什么？|部分协议连不上|电量变快|没有影响|1\n群里发什么能看到套餐价格？|/price|/dice|/rank|1\n以下哪种情况最可能是被限速了？|某个时段持续大流量下载后变慢|刚续费完|换了个头像|1",
+            "label": "每日一题题库",
+            "description": "一行一题：题目|选项1|选项2|选项3|正确选项序号（从 1 起），2–6 个选项；题目轮流出，出完一轮再从头"
         }
     }
 }

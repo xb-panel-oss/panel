@@ -9,6 +9,8 @@ use App\Models\User;
 use App\Services\Plugin\AbstractPlugin;
 use App\Services\Plugin\HookManager;
 use App\Services\TelegramCouponService;
+use App\Services\TelegramGroupAdmin;
+use App\Services\TelegramGroupFun;
 use App\Services\TelegramGroupGuard;
 use App\Services\TelegramService;
 use App\Services\TicketService;
@@ -30,6 +32,17 @@ class Plugin extends AbstractPlugin
     '/price' => ['description' => '查看套餐价格', 'handler' => 'handlePriceCommand'],
     '/nodes' => ['description' => '查看节点在线情况', 'handler' => 'handleNodesCommand'],
     '/help' => ['description' => '查看帮助', 'handler' => 'handleHelpCommand'],
+    '/checkin' => ['description' => '每日签到领流量', 'handler' => 'handleCheckinCommand'],
+    '/dice' => ['description' => '掷骰子赢流量（群里）', 'handler' => 'handleDiceCommand'],
+    '/rank' => ['description' => '本周群活跃榜', 'handler' => 'handleRankCommand'],
+    '/report' => ['description' => '举报（回复那条消息）', 'handler' => 'handleReportCommand'],
+  ];
+
+  /** 只给管理员用的群命令（不放进机器人命令菜单） */
+  protected array $adminCommandConfigs = [
+    '/hongbao' => 'handleRedPacketCommand',
+    '/giveaway' => 'handleGiveawayCommand',
+    '/quiz' => 'handleQuizCommand',
   ];
 
   public function boot(): void
@@ -66,6 +79,100 @@ class Plugin extends AbstractPlugin
         ->onOneServer()
         ->name('telegram-join-verify-scan');
     }
+
+    // 群管 + 群娱乐定时任务：夜间模式、定时消息、抽奖开奖、红包过期、每日一题、周榜
+    $schedule->call(function () {
+      $this->ensureTelegramService();
+      $admin = $this->groupAdmin();
+      foreach ([fn() => $admin->runNightMode(), fn() => $admin->runScheduledMessages()] as $task) {
+        try {
+          $task();
+        } catch (\Exception $e) {
+          Log::error('Telegram 群管定时任务失败', ['error' => $e->getMessage()]);
+        }
+      }
+      $this->groupFun()->runTicks();
+    })->everyMinute()->onOneServer()->name('telegram-group-ticks');
+
+    // 过期用户：到期提醒、超时禁言/移出、续费恢复
+    $schedule->call(function () {
+      $this->ensureTelegramService();
+      $this->groupAdmin()->runExpiredMembers();
+    })->hourly()->onOneServer()->name('telegram-group-expire');
+  }
+
+  protected function groupAdmin(): TelegramGroupAdmin
+  {
+    return new TelegramGroupAdmin($this->telegramService, (array) $this->getConfig(), fn(int $c, int $u) => $this->isGroupAdmin($c, $u));
+  }
+
+  protected function groupFun(): TelegramGroupFun
+  {
+    return new TelegramGroupFun($this->telegramService, (array) $this->getConfig(), fn(int $c, int $u) => $this->isGroupAdmin($c, $u));
+  }
+
+  public function handleCheckinCommand(object $msg): void
+  {
+    $this->groupFun()->handleCheckin($msg);
+  }
+
+  public function handleDiceCommand(object $msg): void
+  {
+    $this->groupFun()->handleDice($msg);
+  }
+
+  public function handleRankCommand(object $msg): void
+  {
+    if (!$this->groupFun()->handleRankCommand($msg) && ($msg->is_private ?? true)) {
+      $this->telegramService->sendMessage($msg->chat_id, '活跃榜请在群里发送 /rank 查看。');
+    }
+  }
+
+  public function handleReportCommand(object $msg): void
+  {
+    $this->groupAdmin()->handleReport($msg);
+  }
+
+  public function handleRedPacketCommand(object $msg): void
+  {
+    $this->groupFun()->handleRedPacketCommand($msg);
+    $this->deleteGroupCommand($msg);
+  }
+
+  public function handleGiveawayCommand(object $msg): void
+  {
+    $this->groupFun()->handleGiveawayCommand($msg);
+    $this->deleteGroupCommand($msg);
+  }
+
+  public function handleQuizCommand(object $msg): void
+  {
+    $this->groupFun()->handleQuizCommand($msg);
+    $this->deleteGroupCommand($msg);
+  }
+
+  /** 管理员命令消息本身删掉，群里只留结果 */
+  protected function deleteGroupCommand(object $msg): void
+  {
+    if (!($msg->is_private ?? true)) {
+      $this->safeDeleteMessage((int) $msg->chat_id, (int) $msg->message_id);
+    }
+  }
+
+  /**
+   * 按钮点击（抢红包、参与抽奖、答题）。认不出的按钮也要回应，免得一直转圈。
+   */
+  protected function handleCallbackQuery(object $msg): bool
+  {
+    if ($this->groupFun()->handleCallback($msg)) {
+      return true;
+    }
+    try {
+      $this->telegramService->answerCallbackQuery((string) ($msg->callback_id ?? ''), '这个按钮已失效');
+    } catch (\Exception $e) {
+      // 忽略
+    }
+    return true;
   }
 
   public function sendPaymentNotify(Order $order): void
@@ -164,6 +271,9 @@ class Plugin extends AbstractPlugin
     foreach ($this->commandConfigs as $command => $config) {
       $this->registerTelegramCommand($command, [$this, $config['handler']]);
     }
+    foreach ($this->adminCommandConfigs as $command => $handler) {
+      $this->registerTelegramCommand($command, [$this, $handler]);
+    }
 
     $this->registerReplyHandler('/(📮.*?工单提醒.*?#?|工单ID: ?)(\\d+)/', [$this, 'handleTicketReply']);
   }
@@ -254,6 +364,7 @@ class Plugin extends AbstractPlugin
           ? $this->handleReplyMessage($msg)
           : $this->handleCommandMessage($msg),
         'new_members' => $this->handleNewMembers($msg),
+        'callback_query' => $this->handleCallbackQuery($msg),
         default => false
       };
     } catch (\Exception $e) {
@@ -275,9 +386,29 @@ class Plugin extends AbstractPlugin
 
   protected function handleCommandMessage(object $msg): bool
   {
+    $isGroup = !($msg->is_private ?? true);
+    // 群服务消息（退群、置顶等提示）：按设置删掉，不再往下处理
+    if ($isGroup && !empty($msg->service_type)) {
+      return $this->groupAdmin()->handleServiceMessage($msg);
+    }
+
     // 群消息先过群组管理（防刷屏/防广告），被删或被禁言的消息不再继续处理
-    if (!($msg->is_private ?? true) && $this->handleGroupGuard($msg)) {
+    if ($isGroup && $this->handleGroupGuard($msg)) {
       return true;
+    }
+
+    if ($isGroup) {
+      $groupAdmin = $this->groupAdmin();
+      // 管理员命令 /warn /mute 等
+      if ($groupAdmin->handleAdminCommand($msg)) {
+        return true;
+      }
+      // 违禁词：删掉并记警告
+      if ($groupAdmin->checkBannedWords($msg)) {
+        return true;
+      }
+      // 有效发言计入本周活跃榜
+      $this->groupFun()->recordActivity($msg);
     }
 
     if (isset($this->commands['commands'][$msg->command])) {
@@ -521,7 +652,7 @@ class Plugin extends AbstractPlugin
       return false;
     }
     // 回复别人的消息是在和人对话，不插嘴
-    if (($msg->message_type ?? '') === 'reply_message') {
+    if (($msg->message_type ?? '') === 'reply_message' || !empty($msg->reply_to_from_id)) {
       return false;
     }
 
