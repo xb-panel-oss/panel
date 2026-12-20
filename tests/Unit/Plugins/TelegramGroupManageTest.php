@@ -193,6 +193,19 @@ class TelegramGroupManageTest extends TestCase
         $this->assertCount(1, $this->fake->sent);
     }
 
+    public function test_keyword_not_triggered_when_replying_to_someone(): void
+    {
+        // 回复别人的消息是在对话，机器人不插嘴
+        $msg = $this->groupMsg([
+            'message_type' => 'reply_message',
+            'reply_text' => '你用的什么套餐',
+            'command' => '多少钱',
+            'text' => '多少钱我忘了',
+        ]);
+        $this->assertFalse($this->plugin->handleMessage(false, [$msg]));
+        $this->assertSame([], $this->fake->sent);
+    }
+
     public function test_keyword_not_triggered_in_private_chat(): void
     {
         $msg = $this->groupMsg([

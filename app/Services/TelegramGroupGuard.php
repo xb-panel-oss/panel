@@ -28,11 +28,17 @@ class TelegramGroupGuard
     /** 关键词回复冷却（同一人同一规则） */
     public const KEYWORD_COOLDOWN_SECONDS = 600;
 
-    /** 入群验证：未验证超时踢出（秒）/ 待验证名单缓存 TTL（秒，比超时多留 1 小时给扫描） */
-    public const JOIN_VERIFY_TIMEOUT_SECONDS = 86400;
-    public const JOIN_VERIFY_PENDING_TTL_SECONDS = 90000;
+    /** 价格回复：消息超过这么多字不触发；全群冷却（几个人接连问只回一次） */
+    public const PRICE_MAX_LENGTH = 30;
+    public const PRICE_GROUP_COOLDOWN_SECONDS = 180;
 
-    /** 待验证名单缓存键：整个名单存一个键，方便每小时扫描（Cache 无法枚举键） */
+    /**
+     * 入群验证：未验证的人一直保持禁言，不移出群组。
+     * 群里那条「请私聊验证」提示保留这么久后自动删掉（人仍在待验证名单里，随时可以验证）。
+     */
+    public const JOIN_VERIFY_PROMPT_KEEP_SECONDS = 1800;
+
+    /** 待验证名单缓存键：整个名单存一个键，方便定时扫描（Cache 无法枚举键） */
     private const PENDING_VERIFY_KEY = 'tg_join_verify_pending';
 
     /**
@@ -64,7 +70,7 @@ class TelegramGroupGuard
     /**
      * 关键词规则表：顺序即优先级（先绑定、再价格、再排障、最后下载）。
      *
-     * @return array<int, array{key: string, keywords: string[], reply: string}>
+     * @return array<int, array{key: string, keywords: string[], reply: string, max_length?: int}>
      */
     public static function keywordRules(): array
     {
@@ -78,7 +84,16 @@ class TelegramGroupGuard
             ],
             [
                 'key' => 'price',
-                'keywords' => ['续费', '价格', '多少钱', '套餐', '怎么买', '购买'],
+                // 只认明确在问价/问怎么买的说法；单独的「套餐」「续费」「价格」「购买」
+                // 在闲聊里太常见（「我刚续费了」「套餐快到期」），会误触发，已去掉
+                'keywords' => [
+                    '多少钱', '啥价', '什么价', '价格多少', '价格表', '价目表', '套餐价格', '套餐多少',
+                    '有哪些套餐', '有什么套餐', '有啥套餐', '套餐有哪些', '套餐都有',
+                    '怎么买', '怎么购买', '如何购买', '在哪买', '哪里买', '去哪买', '怎么续费', '如何续费',
+                    '在哪续费', '哪里续费', '去哪续费',
+                ],
+                // 长消息多半是在聊天顺带提到，不是在问价
+                'max_length' => self::PRICE_MAX_LENGTH,
                 'reply' => self::priceText(),
             ],
             [
@@ -102,11 +117,15 @@ class TelegramGroupGuard
     /**
      * 命中哪条关键词规则（无命中返回 null）。
      *
-     * @return array{key: string, keywords: string[], reply: string}|null
+     * @return array{key: string, keywords: string[], reply: string, max_length?: int}|null
      */
     public static function matchKeywordRule(string $text): ?array
     {
+        $length = mb_strlen(trim($text));
         foreach (self::keywordRules() as $rule) {
+            if (isset($rule['max_length']) && $length > $rule['max_length']) {
+                continue;
+            }
             foreach ($rule['keywords'] as $keyword) {
                 if (str_contains($text, $keyword)) {
                     return $rule;
@@ -175,7 +194,7 @@ class TelegramGroupGuard
                 . "请私聊机器人 @" . self::BOT_USERNAME . "，发送 /bind + 您的订阅链接"
                 . "（也可以直接把订阅链接发给机器人），验证通过会自动解禁。\n"
                 . "订阅链接是您专属的，只在私聊里发，不要发到群里。\n"
-                . "24 小时内未完成验证将被移出群组，之后可以重新加入再验证。\n\n"
+                . "完成验证前会一直保持禁言，随时私聊机器人验证即可。\n\n"
                 . "📣 频道（线路维护和重要消息第一时间通知）：" . self::CHANNEL_URL
                 . ($verifyExtra !== '' ? "\n\n" . $verifyExtra : '');
         }
@@ -283,7 +302,18 @@ class TelegramGroupGuard
      */
     public static function claimKeywordReply(int $chatId, int $userId, string $ruleKey): bool
     {
-        return Cache::add("tg_kw:{$chatId}:{$userId}:{$ruleKey}", 1, self::KEYWORD_COOLDOWN_SECONDS);
+        // 价格回复另加全群冷却：刚回过就不再刷一遍（先查全群，避免占用个人冷却）
+        $groupKey = "tg_kw_group:{$chatId}:{$ruleKey}";
+        if ($ruleKey === 'price' && Cache::has($groupKey)) {
+            return false;
+        }
+        if (!Cache::add("tg_kw:{$chatId}:{$userId}:{$ruleKey}", 1, self::KEYWORD_COOLDOWN_SECONDS)) {
+            return false;
+        }
+        if ($ruleKey === 'price') {
+            Cache::put($groupKey, 1, self::PRICE_GROUP_COOLDOWN_SECONDS);
+        }
+        return true;
     }
 
     /**
@@ -298,10 +328,11 @@ class TelegramGroupGuard
                 'chat_id' => $chatId,
                 'user_id' => $userId,
                 'joined_at' => $joinedAt ?? time(),
-                // 群里那条「请私聊验证」提示的消息 id，验证通过/超时移出后删掉
+                // 群里那条「请私聊验证」提示的消息 id，验证通过或提示过期后删掉
                 'prompt_message_id' => $promptMessageId,
             ];
-            Cache::put(self::PENDING_VERIFY_KEY, $pending, self::JOIN_VERIFY_PENDING_TTL_SECONDS);
+            // 不设过期：未验证的人一直禁言，几天后才来验证也要能找到条目解禁
+            Cache::forever(self::PENDING_VERIFY_KEY, $pending);
         });
     }
 
@@ -329,8 +360,22 @@ class TelegramGroupGuard
             if (empty($pending)) {
                 Cache::forget(self::PENDING_VERIFY_KEY);
             } else {
-                Cache::put(self::PENDING_VERIFY_KEY, $pending, self::JOIN_VERIFY_PENDING_TTL_SECONDS);
+                Cache::forever(self::PENDING_VERIFY_KEY, $pending);
             }
+        });
+    }
+
+    /** 清掉条目上的提示消息 id（提示已删，人仍在待验证名单里）。 */
+    public static function clearPendingPrompt(int $chatId, int $userId): void
+    {
+        self::withPendingLock(function () use ($chatId, $userId) {
+            $pending = self::pendingVerifyList();
+            $key = "{$chatId}:{$userId}";
+            if (!isset($pending[$key])) {
+                return;
+            }
+            $pending[$key]['prompt_message_id'] = null;
+            Cache::forever(self::PENDING_VERIFY_KEY, $pending);
         });
     }
 
@@ -349,19 +394,19 @@ class TelegramGroupGuard
         return false;
     }
 
-    /** 入群超过 JOIN_VERIFY_TIMEOUT_SECONDS 仍未验证的条目。 */
-    public static function expiredPendingVerify(?int $now = null): array
+    /** 入群超过 JOIN_VERIFY_PROMPT_KEEP_SECONDS 仍未验证、群里提示还没删的条目。 */
+    public static function promptExpiredPendingVerify(?int $now = null): array
     {
-        $deadline = ($now ?? time()) - self::JOIN_VERIFY_TIMEOUT_SECONDS;
+        $deadline = ($now ?? time()) - self::JOIN_VERIFY_PROMPT_KEEP_SECONDS;
         return array_values(array_filter(
             self::pendingVerifyList(),
-            fn($entry) => (int) $entry['joined_at'] <= $deadline
+            fn($entry) => (int) $entry['joined_at'] <= $deadline && (int) ($entry['prompt_message_id'] ?? 0) > 0
         ));
     }
 
     /**
      * 名单读-改-写加锁，避免并发入群互相覆盖；拿不到锁时直接执行（名单丢失的
-     * 后果只是超时踢人漏一个，不值得为此报错打断入群处理）。
+     * 后果只是漏记一个待验证的人，不值得为此报错打断入群处理）。
      */
     private static function withPendingLock(callable $callback): void
     {

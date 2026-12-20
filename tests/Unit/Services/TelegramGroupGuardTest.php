@@ -55,6 +55,24 @@ class TelegramGroupGuardTest extends TestCase
         $this->assertNull(TelegramGroupGuard::matchKeywordRule('今天天气不错'));
     }
 
+    public function test_price_keyword_not_triggered_by_casual_chat(): void
+    {
+        // 明确问价/问怎么买才回
+        foreach (['多少钱一个月', '有哪些套餐', '怎么续费', '在哪买', '精品线路什么价'] as $text) {
+            $this->assertSame('price', TelegramGroupGuard::matchKeywordRule($text)['key'] ?? null, $text);
+        }
+        // 闲聊里顺带提到套餐/续费/价格/购买，不回
+        foreach ([
+            '我刚续费了', '套餐快到期了', '这个价格还行', '我买的是精品套餐', '续费成功了谢谢',
+            '昨天购买了年付', '同一个套餐两台设备能用吗',
+        ] as $text) {
+            $this->assertNull(TelegramGroupGuard::matchKeywordRule($text), $text);
+        }
+        // 长消息里顺带问价，不回
+        $long = '昨天和朋友出去吃饭，那家店人均多少钱我都忘了，反正挺贵的，下次不去了哈哈哈';
+        $this->assertNull(TelegramGroupGuard::matchKeywordRule($long));
+    }
+
     public function test_store_link_in_copy_has_https(): void
     {
         // 裸域名在 Telegram 里会和前面中文粘成一个链接，文案必须带 https://
@@ -112,7 +130,11 @@ class TelegramGroupGuardTest extends TestCase
         $this->assertFalse(TelegramGroupGuard::claimKeywordReply(-1001, 42, 'price'));
         // 不同规则、不同人不受冷却影响
         $this->assertTrue(TelegramGroupGuard::claimKeywordReply(-1001, 42, 'trouble'));
-        $this->assertTrue(TelegramGroupGuard::claimKeywordReply(-1001, 43, 'price'));
+        $this->assertTrue(TelegramGroupGuard::claimKeywordReply(-1001, 43, 'trouble'));
+        // 价格回复有全群冷却：别人刚问过，短时间内再有人问不重复发
+        $this->assertFalse(TelegramGroupGuard::claimKeywordReply(-1001, 43, 'price'));
+        // 其他群不受影响
+        $this->assertTrue(TelegramGroupGuard::claimKeywordReply(-1002, 43, 'price'));
     }
 
     public function test_member_permissions_follow_chat_defaults(): void

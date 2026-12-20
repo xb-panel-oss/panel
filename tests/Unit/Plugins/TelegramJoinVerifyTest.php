@@ -75,7 +75,7 @@ class FakeJoinVerifyTelegramService extends TelegramService
 }
 
 /**
- * 入群验证：先禁言 + 私聊订阅链接验证 + 自动解禁，24 小时未验证移出。
+ * 入群验证：先禁言 + 私聊订阅链接验证 + 自动解禁；未验证一直禁言不移出，群提示 30 分钟后删除。
  */
 class TelegramJoinVerifyTest extends TestCase
 {
@@ -181,7 +181,8 @@ class TelegramJoinVerifyTest extends TestCase
         $this->assertCount(1, $this->fake->sent);
         $this->assertStringContainsString('[小明](tg://user?id=111)', $this->fake->sent[0]['text']);
         $this->assertStringContainsString('@StarLinkShopBot', $this->fake->sent[0]['text']);
-        $this->assertStringContainsString('24 小时', $this->fake->sent[0]['text']);
+        $this->assertStringContainsString('一直保持禁言', $this->fake->sent[0]['text']);
+        $this->assertStringNotContainsString('移出', $this->fake->sent[0]['text']);
         $this->assertStringContainsString('不要发到群里', $this->fake->sent[0]['text']);
         // 待验证名单已记录
         $pending = TelegramGroupGuard::pendingVerifyForUser(111);
@@ -274,16 +275,35 @@ class TelegramJoinVerifyTest extends TestCase
         $this->assertStringContainsString('验证成功', $this->fake->sent[0]['text']);
     }
 
-    public function test_timeout_scan_kicks_only_expired_pending(): void
+    public function test_timeout_scan_never_kicks_and_keeps_pending(): void
     {
-        TelegramGroupGuard::addPendingVerify(-1001, 777, time() - 90000);
-        TelegramGroupGuard::addPendingVerify(-1001, 778, time() - 3600);
+        TelegramGroupGuard::addPendingVerify(-1001, 777, time() - 90000, 4321);
+        TelegramGroupGuard::addPendingVerify(-1001, 778, time() - 600, 4322);
 
         $this->assertSame(1, $this->plugin->scanExpiredJoinVerify());
-        $this->assertSame([['chatId' => -1001, 'userId' => 777, 'untilDate' => null]], $this->fake->banned);
-        $this->assertSame([['chatId' => -1001, 'userId' => 777]], $this->fake->unbanned);
-        $this->assertSame([], TelegramGroupGuard::pendingVerifyForUser(777));
-        $this->assertCount(1, TelegramGroupGuard::pendingVerifyForUser(778));
+        // 不踢人、不解禁，两个人都还在待验证名单里
+        $this->assertSame([], $this->fake->banned);
+        $this->assertSame([], $this->fake->unbanned);
+        $this->assertSame([], $this->fake->unrestricted);
+        $this->assertCount(1, TelegramGroupGuard::pendingVerifyForUser(777));
+        $this->assertNull(TelegramGroupGuard::pendingVerifyForUser(777)[0]['prompt_message_id']);
+        $this->assertSame(4322, TelegramGroupGuard::pendingVerifyForUser(778)[0]['prompt_message_id']);
+
+        // 再扫一次不重复删
+        $this->fake->deleted = [];
+        $this->assertSame(0, $this->plugin->scanExpiredJoinVerify());
+        $this->assertSame([], $this->fake->deleted);
+    }
+
+    public function test_verify_long_after_join_still_unmutes(): void
+    {
+        $user = $this->makeUser();
+        TelegramGroupGuard::addPendingVerify(-1001, 111, time() - 5 * 86400, 4321);
+        $this->plugin->scanExpiredJoinVerify();
+
+        $this->plugin->handleMessage(false, [$this->privateMsg(111, $this->subscribeUrl($user))]);
+        $this->assertSame([['chatId' => -1001, 'userId' => 111]], $this->fake->unrestricted);
+        $this->assertSame([], TelegramGroupGuard::pendingVerifyForUser(111));
     }
 
     public function test_verify_disabled_falls_back_to_plain_welcome(): void
@@ -340,12 +360,22 @@ class TelegramJoinVerifyTest extends TestCase
         $this->assertSame([['chatId' => -1001, 'messageId' => 9001]], $this->fake->deleted);
     }
 
-    public function test_prompt_deleted_after_timeout_kick(): void
+    public function test_prompt_deleted_after_timeout(): void
     {
         TelegramGroupGuard::addPendingVerify(-1001, 777, time() - 90000, 4321);
 
         $this->assertSame(1, $this->plugin->scanExpiredJoinVerify());
         $this->assertSame([['chatId' => -1001, 'messageId' => 4321]], $this->fake->deleted);
+    }
+
+    public function test_shared_prompt_kept_while_someone_still_within_24h(): void
+    {
+        // 同一条提示 @ 了两个人，一个已过 30 分钟，另一个刚进群：先不删
+        TelegramGroupGuard::addPendingVerify(-1001, 777, time() - 90000, 4321);
+        TelegramGroupGuard::addPendingVerify(-1001, 778, time() - 60, 4321);
+
+        $this->assertSame(0, $this->plugin->scanExpiredJoinVerify());
+        $this->assertSame([], $this->fake->deleted);
     }
 
     public function test_prompt_send_failure_still_records_pending(): void

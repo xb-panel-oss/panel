@@ -59,10 +59,10 @@ class Plugin extends AbstractPlugin
         ->onOneServer();
     }
 
-    // 入群验证超时扫描：每小时把入群 24 小时仍未验证的成员移出（可重新加入）
+    // 入群验证提示清理：每 5 分钟把入群 30 分钟仍未验证的人的群提示删掉（人继续禁言，不移出）
     if ($this->getConfig('group_join_verify_enable', true)) {
       $schedule->call(fn() => $this->scanExpiredJoinVerify())
-        ->hourly()
+        ->everyFiveMinutes()
         ->onOneServer()
         ->name('telegram-join-verify-scan');
     }
@@ -374,7 +374,7 @@ class Plugin extends AbstractPlugin
       return true;
     }
 
-    // 有待验证的人：记下提示消息 id，验证通过/超时移出后自动删掉这条提示。
+    // 有待验证的人：记下提示消息 id，验证通过或 30 分钟后自动删掉这条提示。
     // 发送失败也要把人记进待验证名单，否则验证后没法解禁。
     $promptMessageId = null;
     try {
@@ -422,9 +422,10 @@ class Plugin extends AbstractPlugin
   }
 
   /**
-   * 入群验证超时扫描（每小时由 schedule 调用）：入群 24 小时仍未验证的
-   * 成员踢出群组（ban 后立刻 unban，允许以后重新加入再验证）。
-   * 返回本次移出人数。踢失败只记日志，条目保留等下轮重试（缓存 TTL 内）。
+   * 入群验证提示清理（每 5 分钟由 schedule 调用）：入群 30 分钟仍未验证的人
+   * 不移出群组，继续保持禁言、留在待验证名单里（随时私聊验证都能解禁），
+   * 只把群里那条「请私聊验证」提示删掉，保持群干净。
+   * 同一条提示 @ 了多个人时，等所有人的提示都过期才删。返回本次删掉的提示条数。
    */
   public function scanExpiredJoinVerify(): int
   {
@@ -433,37 +434,21 @@ class Plugin extends AbstractPlugin
     }
     $this->ensureTelegramService();
 
-    $kicked = 0;
-    foreach (TelegramGroupGuard::expiredPendingVerify() as $entry) {
+    $prompts = [];
+    foreach (TelegramGroupGuard::promptExpiredPendingVerify() as $entry) {
       $chatId = (int) $entry['chat_id'];
-      $userId = (int) $entry['user_id'];
-      try {
-        $this->telegramService->banChatMember($chatId, $userId);
-      } catch (\Exception $e) {
-        Log::warning('Telegram 入群验证超时踢人失败（检查机器人管理员权限）', [
-          'chat_id' => $chatId,
-          'user_id' => $userId,
-          'error' => $e->getMessage(),
-        ]);
-        continue;
-      }
-      try {
-        $this->telegramService->unbanChatMember($chatId, $userId);
-      } catch (\Exception $e) {
-        // unban 失败用户会被永久封禁，需要管理员手动解除，记 error 方便排查
-        Log::error('Telegram 入群验证踢人后 unban 失败，用户可能被永久封禁', [
-          'chat_id' => $chatId,
-          'user_id' => $userId,
-          'error' => $e->getMessage(),
-        ]);
-      }
-      $this->finishPendingVerify($entry);
-      $kicked++;
+      TelegramGroupGuard::clearPendingPrompt($chatId, (int) $entry['user_id']);
+      $prompts["{$chatId}:{$entry['prompt_message_id']}"] = [$chatId, (int) $entry['prompt_message_id']];
     }
-    if ($kicked > 0) {
-      Log::info('Telegram 入群验证超时移出', ['count' => $kicked]);
+
+    $deleted = 0;
+    foreach ($prompts as [$chatId, $promptMessageId]) {
+      if (!TelegramGroupGuard::promptStillNeeded($chatId, $promptMessageId)) {
+        $this->safeDeleteMessage($chatId, $promptMessageId);
+        $deleted++;
+      }
     }
-    return $kicked;
+    return $deleted;
   }
 
   /**
@@ -533,6 +518,10 @@ class Plugin extends AbstractPlugin
     }
     $fromId = $msg->from_id ?? null;
     if (!$fromId || ($msg->from_is_bot ?? false)) {
+      return false;
+    }
+    // 回复别人的消息是在和人对话，不插嘴
+    if (($msg->message_type ?? '') === 'reply_message') {
       return false;
     }
 
