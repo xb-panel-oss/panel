@@ -76,8 +76,9 @@ class Plugin extends AbstractPlugin
     if ($this->getConfig('group_join_verify_enable', true)) {
       $schedule->call(fn() => $this->scanExpiredJoinVerify())
         ->everyFiveMinutes()
-        ->onOneServer()
-        ->name('telegram-join-verify-scan');
+        // 闭包任务必须先 name 再 onOneServer，否则 Laravel 抛异常、后面的任务都注册不上
+        ->name('telegram-join-verify-scan')
+        ->onOneServer();
     }
 
     // 群管 + 群娱乐定时任务：夜间模式、定时消息、抽奖开奖、红包过期、每日一题、周榜
@@ -92,13 +93,13 @@ class Plugin extends AbstractPlugin
         }
       }
       $this->groupFun()->runTicks();
-    })->everyMinute()->onOneServer()->name('telegram-group-ticks');
+    })->everyMinute()->name('telegram-group-ticks')->onOneServer();
 
     // 过期用户：到期提醒、超时禁言/移出、续费恢复
     $schedule->call(function () {
       $this->ensureTelegramService();
       $this->groupAdmin()->runExpiredMembers();
-    })->hourly()->onOneServer()->name('telegram-group-expire');
+    })->hourly()->name('telegram-group-expire')->onOneServer();
   }
 
   protected function groupAdmin(): TelegramGroupAdmin

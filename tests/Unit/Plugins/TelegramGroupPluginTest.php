@@ -142,4 +142,14 @@ class TelegramGroupPluginTest extends TestCase
         $this->assertSame(-1001, $msg->chat_id);
         $this->assertFalse($msg->is_private);
     }
+
+    public function test_schedule_registers_all_closure_tasks(): void
+    {
+        $schedule = new \Illuminate\Console\Scheduling\Schedule();
+        $this->plugin->schedule($schedule);
+        $names = array_map(fn($e) => $e->description, $schedule->events());
+        foreach (['telegram-join-verify-scan', 'telegram-group-ticks', 'telegram-group-expire'] as $name) {
+            $this->assertContains($name, $names);
+        }
+    }
 }
