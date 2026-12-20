@@ -25,8 +25,10 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
+      # 取 master 最新提交而不是触发时的 sha：两次触发排队时，后一次要看到前一次刚推的同步提交
       - uses: actions/checkout@v4
         with:
+          ref: master
           fetch-depth: 1
 
       - name: 拉取私有仓库
