@@ -2314,3 +2314,31 @@ button.user-tag { cursor: pointer; font-family: inherit; }
 .cp-admin-flash-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .cp-admin-periods { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
 .cp-admin-period { display: grid; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+
+/* 节点管理 → 在线用户：使用时段条、7×24 热力图 */
+.hour-strip { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 1.5px; width: 168px; height: 14px; }
+.hour-strip i { border-radius: 2px; background: var(--surface-2); }
+.hour-strip i.has, .hm i.has { background: color-mix(in srgb, rgb(var(--heat)) var(--p), var(--surface-2)); }
+.online-note { display: flex; align-items: center; gap: 6px; padding: 9px 18px; font-size: 12.5px; color: var(--text-3); background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.online-note.is-inline { border-radius: var(--radius-xs); border: 0; padding: 8px 12px; margin-bottom: 10px; }
+.online-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.hm-wrap { overflow-x: auto; }
+.hm { display: grid; grid-template-columns: 76px repeat(24, minmax(14px, 1fr)) 64px; gap: 3px; align-items: center; min-width: 520px; font-size: 11.5px; }
+.hm i { height: 20px; border-radius: 3px; background: var(--surface-2); }
+.hm-h { color: var(--text-3); font-size: 10.5px; text-align: left; }
+.hm-day { color: var(--text-2); white-space: nowrap; }
+.hm-total { text-align: right; color: var(--text-2); white-space: nowrap; }
+.hm-legend { margin-top: 8px; }
+.ta-right, .mini-table .ta-right { text-align: right; }
+.online-cell { cursor: pointer; border-radius: var(--radius-xs); padding: 2px 6px; margin: -2px -6px; border: 0; background: none; font: inherit; color: inherit; }
+.online-cell:hover { background: var(--surface-hover); color: var(--accent); }
+@media (max-width: 640px) {
+  .online-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
+  .online-kpis .kpi-mini { flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+  .online-kpis .kpi-mini b { font-size: 16px; }
+  .hm { grid-template-columns: 38px repeat(24, minmax(0, 1fr)) 50px; gap: 1.5px; min-width: 0; font-size: 10.5px; }
+  .hm i { height: 15px; border-radius: 2px; }
+  .hm-week, .hm-h3 { display: none; }
+  .hm-total { font-size: 10px; }
+  .online-cell { min-height: 32px; }
+}

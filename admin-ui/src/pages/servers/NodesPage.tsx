@@ -13,6 +13,7 @@ import { NodeForm } from './nodeForm/NodeForm';
 import { DataTable, type Column } from '../../components/DataTable';
 import { Badge, Button, Card, Empty, Field, Input, Menu, PageHeader, Progress, Segmented, Select, Switch, type Tone } from '../../components/ui';
 import { Modal, useFeedback } from '../../components/feedback';
+import { OnlineUsersPanel, type OnlineList } from './OnlineUsers';
 
 const STATUS: Record<0 | 1 | 2, { label: string; tone: Tone; desc: string }> = {
   2: { label: '正常', tone: 'success', desc: '节点在线并在按时上报' },
@@ -121,6 +122,14 @@ export default function NodesPage() {
   const [sorting, setSorting] = useState(false);
   const [binding, setBinding] = useState<number[] | null>(null);
   const [editing, setEditing] = useState<ServerNode | 'new' | null>(null);
+  // 「在线用户」视图：点顶部卡片或某个节点的在线人数进入
+  const [view, setView] = useState<'nodes' | 'online'>(() => (sp.get('view') === 'online' ? 'online' : 'nodes'));
+  const [onlineNode, setOnlineNode] = useState('');
+  const online = useAsync(
+    (signal) => api.get<{ data: OnlineList }>('/server/online/users', { params: { server_id: onlineNode || undefined }, signal }).then((r) => r.data),
+    [onlineNode],
+  );
+  const openOnline = (nodeId = '') => { setOnlineNode(nodeId); setView('online'); setSorting(false); };
 
   const nodes = useMemo(() => data ?? [], [data]);
   const counts = useMemo(() => {
@@ -208,9 +217,12 @@ export default function NodesPage() {
       title: '在线',
       align: 'right',
       render: (n) => (
-        <span className="row num" style={{ gap: 4, justifyContent: 'flex-end' }} title={n.online_conn ? `连接数 ${n.online_conn}` : undefined}>
+        <button type="button" className="row num online-cell" style={{ gap: 4, justifyContent: 'flex-end' }}
+          aria-label={`查看「${n.name}」的在线用户（${Number(n.online ?? 0)} 人）`}
+          title={`查看这个节点的在线用户${n.online_conn ? `（连接数 ${n.online_conn}）` : ''}`}
+          onClick={(e) => { e.stopPropagation(); openOnline(String(n.id)); }}>
           <Users size={13} className="muted" />{Number(n.online ?? 0)}
-        </span>
+        </button>
       ),
     },
     {
@@ -271,21 +283,27 @@ export default function NodesPage() {
         title="节点管理"
         description="查看节点状态、控制显示与启用，批量操作。点一行可编辑。"
         actions={<>
-          <Button icon={<RefreshCw size={16} />} onClick={reload}>刷新</Button>
-          <Button icon={<ArrowUpDown size={16} />} onClick={() => setSorting(true)} disabled={!nodes.length || sorting}>调整顺序</Button>
+          <Button icon={<RefreshCw size={16} />} onClick={() => { reload(); online.reload(); }}>刷新</Button>
+          <Button icon={<ArrowUpDown size={16} />} onClick={() => { setView('nodes'); setSorting(true); }} disabled={!nodes.length || sorting}>调整顺序</Button>
           <Button variant="primary" icon={<Plus size={16} />} onClick={() => setEditing('new')}>添加节点</Button>
         </>}
       />
       <div className="kpi-strip">
-        <button type="button" className={`kpi-mini${status === 'all' ? ' is-active' : ''}`} onClick={() => setStatus('all')}><span>全部节点</span><b>{counts.all}</b></button>
+        <button type="button" className={`kpi-mini${view === 'nodes' && status === 'all' ? ' is-active' : ''}`} onClick={() => { setView('nodes'); setStatus('all'); }}><span>全部节点</span><b>{counts.all}</b></button>
         {(['2', '1', '0'] as const).map((k) => (
-          <button type="button" key={k} className={`kpi-mini tone-${STATUS[Number(k) as 0 | 1 | 2].tone}${status === k ? ' is-active' : ''}`} onClick={() => setStatus(status === k ? 'all' : k)}>
+          <button type="button" key={k} className={`kpi-mini tone-${STATUS[Number(k) as 0 | 1 | 2].tone}${view === 'nodes' && status === k ? ' is-active' : ''}`} onClick={() => { setView('nodes'); setStatus(view === 'nodes' && status === k ? 'all' : k); }}>
             <span><span className={`status-dot status-${STATUS[Number(k) as 0 | 1 | 2].tone}`} />{STATUS[Number(k) as 0 | 1 | 2].label}</span><b>{counts[k]}</b>
           </button>
         ))}
-        <div className="kpi-mini"><span>在线用户</span><b>{nodes.reduce((s, n) => s + Number(n.online ?? 0), 0)}</b></div>
+        <button type="button" className={`kpi-mini${view === 'online' ? ' is-active' : ''}`} onClick={() => (view === 'online' ? setView('nodes') : openOnline())} title="点开查看在线用户名单">
+          <span><Users size={13} />在线用户</span>
+          {/* 名单接口按用户去重；没拿到时退回各节点在线数之和 */}
+          <b>{!onlineNode && typeof online.data?.total === 'number' ? online.data.total : nodes.reduce((s, n) => s + Number(n.online ?? 0), 0)}</b>
+        </button>
       </div>
-      {sorting ? (
+      {view === 'online' ? (
+        <OnlineUsersPanel nodes={nodes} nodeId={onlineNode} onNodeChange={setOnlineNode} list={online.data} loading={online.loading} reload={online.reload} />
+      ) : sorting ? (
         <SortPanel nodes={nodes} onClose={() => setSorting(false)} onSaved={() => { setSorting(false); reload(); }} />
       ) : (
         <Card padded={false}>

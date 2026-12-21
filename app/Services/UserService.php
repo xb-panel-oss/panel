@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Jobs\StatServerJob;
+use App\Jobs\StatUserServerJob;
 use App\Jobs\StatUserJob;
 use App\Jobs\TrafficFetchJob;
 use App\Models\Order;
@@ -126,10 +127,12 @@ class UserService
         list($server, $protocol, $data) = HookManager::filter('traffic.before_process', [$server, $protocol, $data]);
 
         $timestamp = strtotime(date('Y-m-d'));
-        collect($data)->chunk(1000)->each(function ($chunk) use ($timestamp, $server, $protocol) {
+        $reportedAt = time();
+        collect($data)->chunk(1000)->each(function ($chunk) use ($timestamp, $server, $protocol, $reportedAt) {
             TrafficFetchJob::dispatch($server, $chunk->toArray(), $protocol, $timestamp);
             StatUserJob::dispatch($server, $chunk->toArray(), $protocol, 'd');
             StatServerJob::dispatch($server, $chunk->toArray(), $protocol, 'd');
+            StatUserServerJob::dispatch($server, $chunk->toArray(), $reportedAt);
         });
     }
 

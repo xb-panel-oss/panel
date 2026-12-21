@@ -269,6 +269,37 @@ const activities = [
 
 interface Captured { path: string; body: any }
 
+
+const G = 1024 ** 3;
+function hoursMock(peak: number[], scale: number) {
+  return Array.from({ length: 24 }, (_, h) => (peak.includes(h) ? scale : h >= 9 && h <= 18 ? Math.round(scale * 0.12) : 0));
+}
+const onlineUsersMock = {
+  total: 3, truncated: false, tracked_since: NOW - 7 * 86400, window: 600,
+  users: [
+    { id: 12, email: 'alice@example.com', plan: '标准套餐', expired_at: NOW + 20 * 86400, banned: false, devices: 2, used: 30 * G, transfer_enable: 200 * G, last_at: NOW - 40,
+      nodes_now: [{ id: 11, name: '香港 01', type: 'vless', last_at: NOW - 40 }], nodes_7d: [{ id: 11, name: '香港 01', today: 2.1 * G, d7: 18 * G }],
+      today: 2.4 * G, d3: 7.9 * G, d7: 21.3 * G, hours: hoursMock([20, 21, 22, 23], 1.6 * G), first_today: NOW - 5 * 3600 },
+    { id: 15, email: 'bob@example.com', plan: '精品套餐', expired_at: NOW + 5 * 86400, banned: false, devices: 1, used: 3 * G, transfer_enable: 100 * G, last_at: NOW - 200,
+      nodes_now: [{ id: 11, name: '香港 01', type: 'vless', last_at: NOW - 200 }, { id: 12, name: '日本 02', type: 'trojan', last_at: NOW - 320 }], nodes_7d: [],
+      today: 0.6 * G, d3: 1.2 * G, d7: 3.4 * G, hours: hoursMock([8, 12, 13], 0.3 * G), first_today: NOW - 9 * 3600 },
+    { id: 18, email: 'carol@example.com', plan: null, expired_at: null, banned: false, devices: 0, used: 0, transfer_enable: 0, last_at: NOW - 90,
+      nodes_now: [], nodes_7d: [], today: 0.05 * G, d3: 0.05 * G, d7: 0.05 * G, hours: Array(24).fill(0), first_today: null },
+  ],
+};
+function onlineUserDetailMock() {
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(Date.now() - (6 - i) * 86400000);
+    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const hours = Array.from({ length: 24 }, (_, h) => (h >= 20 ? Math.round((0.3 + ((h + i) % 4) * 0.15) * G) : h >= 12 && h <= 13 && i % 2 ? 0.2 * G : 0));
+    return { date, total: hours.reduce((a, b) => a + b, 0), hours };
+  });
+  return { user: null, days, tracked_since: NOW - 7 * 86400, nodes: [
+    { id: 11, name: '香港 01', type: 'vless', today: 2.1 * G, d3: 6.8 * G, d7: 18 * G, last_at: NOW - 40, hours: 30 },
+    { id: 12, name: '日本 02', type: 'trojan', today: 0.3 * G, d3: 1.1 * G, d7: 3.3 * G, last_at: NOW - 86400, hours: 8 },
+  ] };
+}
+
 async function mockApi(page: Page): Promise<Captured[] & { gets: Array<{ path: string; query: Record<string, string> }> }> {
   const captured = [] as unknown as Captured[] & { gets: Array<{ path: string; query: Record<string, string> }> };
   captured.gets = [];
@@ -367,6 +398,12 @@ async function mockApi(page: Page): Promise<Captured[] & { gets: Array<{ path: s
         return json({ data: [{ id: 1, name: '基础组', users_count: 5, server_count: 2 }] });
       case '/server/manage/getNodes':
         return json({ data: nodes });
+      case '/server/online/users':
+        return json({ data: url.searchParams.get('server_id') === '12'
+          ? { ...onlineUsersMock, total: 1, users: onlineUsersMock.users.filter((u) => u.nodes_now.some((n) => n.id === 12)) }
+          : onlineUsersMock });
+      case '/server/online/user':
+        return json({ data: onlineUserDetailMock() });
       case '/server/machine/fetch':
         return json({ data: machines });
       case '/server/machine/save':
@@ -892,6 +929,37 @@ test('服务器、路由、权限组：保存请求格式', async ({ page }) => 
   await page.locator('.modal label:has-text("组名") input').fill('基础组 A');
   await page.locator('.modal').getByRole('button', { name: '保存' }).click();
   await expect.poll(() => captured.find((c) => c.path === '/server/group/save')?.body).toEqual({ id: 1, name: '基础组 A' });
+  expect(errors).toEqual([]);
+});
+
+test('节点管理：在线用户名单、按节点筛选、用户使用时段详情 @mobile', async ({ page }) => {
+  const errors = collectErrors(page);
+  const captured = await mockApi(page);
+  await login(page);
+  await page.goto('/assets/admin-next/#/nodes');
+  await expect(page.getByText('香港 01', { exact: true })).toBeVisible();
+
+  // 顶部卡片显示按用户去重后的在线人数，点开是名单
+  const card = page.locator('.kpi-mini', { hasText: '在线用户' });
+  await expect(card.locator('b')).toHaveText('3');
+  await card.click();
+  await expect(page.getByText('alice@example.com')).toBeVisible();
+  await expect(page.getByText('常用 20–24 点').first()).toBeVisible();
+  await expect(page.locator('.price-tag', { hasText: '日本 02' })).toBeVisible();
+
+  // 点用户看 7×24 时段和节点明细
+  await page.getByText('alice@example.com').click();
+  await expect(page.locator('.drawer .hm i')).toHaveCount(7 * 24);
+  await expect(page.locator('.drawer').getByText('使用的节点（近 7 天）')).toBeVisible();
+  expect(captured.gets.find((g) => g.path === '/server/online/user')?.query).toEqual({ user_id: '12' });
+  await page.locator('.drawer').getByRole('button', { name: '关闭' }).click();
+
+  // 从节点行的在线人数进入，只看这个节点
+  await card.click();
+  await page.getByRole('button', { name: /查看「日本 02」的在线用户/ }).click();
+  await expect.poll(() => captured.gets.filter((g) => g.path === '/server/online/users').at(-1)?.query).toEqual({ server_id: '12' });
+  await expect(page.getByText('bob@example.com')).toBeVisible();
+  await expect(page.getByText('alice@example.com')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

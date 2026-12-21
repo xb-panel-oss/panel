@@ -15,6 +15,7 @@ use App\Http\Controllers\V2\Admin\AnalyticsController;
 use App\Http\Controllers\V2\Admin\RiskController;
 use App\Http\Controllers\V2\Admin\CommissionController;
 use App\Http\Controllers\V2\Admin\ServerTrendController;
+use App\Http\Controllers\V2\Admin\OnlineUserController;
 use App\Http\Controllers\V2\Admin\MailLogController;
 use App\Http\Controllers\V2\Admin\MailScheduleController;
 use App\Http\Controllers\V2\Admin\ActivityController;
@@ -223,6 +224,8 @@ class AdminRoute
 
             // 节点趋势、邮件记录、告警中心
             $router->get('/server/trend/overview', [ServerTrendController::class, 'overview']);
+            $router->get('/server/online/users', [OnlineUserController::class, 'fetch']);
+            $router->get('/server/online/user', [OnlineUserController::class, 'detail']);
             $router->get('/mail/log/fetch', [MailLogController::class, 'fetch']);
             $router->get('/mail/log/stats', [MailLogController::class, 'stats']);
             $router->get('/mail/schedule/fetch', [MailScheduleController::class, 'fetch']);

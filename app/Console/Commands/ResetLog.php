@@ -8,6 +8,8 @@ use App\Models\SubscribeLog;
 use App\Services\SubscribeLogService;
 use App\Models\StatServer;
 use App\Models\StatUser;
+use App\Models\StatUserServer;
+use App\Services\OnlineUserService;
 use Illuminate\Console\Command;
 
 class ResetLog extends Command
@@ -49,6 +51,7 @@ class ResetLog extends Command
 
         $deleted = [
             'v2_stat_user' => $this->deleteInBatches(StatUser::where('record_at', '<', $statBefore), $batch),
+            'v2_stat_user_server' => $this->deleteInBatches(StatUserServer::where('record_at', '<', time() - OnlineUserService::KEEP_DAYS * 86400), $batch),
             'v2_stat_server' => $this->deleteInBatches(StatServer::where('record_at', '<', $statBefore), $batch),
             'admin_audit_log' => $this->deleteInBatches(AdminAuditLog::where('created_at', '<', strtotime('-3 month', time())), $batch),
             'v2_subscribe_log' => $this->deleteInBatches(SubscribeLog::where('created_at', '<', time() - SubscribeLogService::KEEP_DAYS * 86400), $batch),
