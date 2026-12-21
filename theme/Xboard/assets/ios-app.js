@@ -6499,6 +6499,7 @@
       '<div class="sl-cp-card sl-cp-flashes">' + c.flashes.map(cpFlashRow).join('') + '</div>'
     ) : '';
     var tiles = cpCheckinTile() + cpLotteryTile();
+    var rech = cpRechargeCard();
     return (
       '<div class="sl-cp">' +
         '<div class="sl-cp-hero">' + cpSceneSvg(240) +
@@ -6510,9 +6511,11 @@
           '</div>' +
           '<div class="sl-cp-cd"><span data-cp-countdown-label>' + esc(cd.label) + '</span><span class="sl-cp-cd-n" data-cp-countdown>' + cpCountdownHtml(cd.at) + '</span></div>' +
         '</div>' +
-        main + flashes + cpTelegramCard(c.telegram) +
-        (tiles ? '<div class="sl-cp-grid">' + tiles + '</div>' : '') +
-        cpRechargeCard() +
+        // 电脑端两栏：左栏优惠码 + 闪购 + 充值，右栏 Telegram + 签到/抽奖；手机端 .sl-cp-col 用 display:contents 摊平，充值靠 order 排回最后，顺序不变
+        '<div class="sl-cp-cols">' +
+          '<div class="sl-cp-col">' + main + flashes + (rech ? '<div class="sl-cp-rc">' + rech + '</div>' : '') + '</div>' +
+          '<div class="sl-cp-col">' + cpTelegramCard(c.telegram) + (tiles ? '<div class="sl-cp-grid">' + tiles + '</div>' : '') + '</div>' +
+        '</div>' +
         '<p class="sl-cp-foot">活动时间 ' + esc(fmtDate(c.start_at, true)) + ' 至 ' + esc(fmtDate(c.end_at, true)) + '。一张订单只能用一个优惠码；流量奖励用来抵扣已用流量。</p>' +
       '</div>'
     );

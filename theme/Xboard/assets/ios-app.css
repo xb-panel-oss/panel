@@ -3082,7 +3082,22 @@ html.dark .sl-tgp-text code, html.dark .sl-tgp-btn.is-ghost, html.dark .sl-tgp-n
 }
 .sl-cp { margin: -4px 0 8px; padding: 4px 14px 22px; border-radius: 26px; background: var(--cp-bg); color: var(--cp-text); }
 @media (max-width: 900px) { .sl-cp { margin: -8px -16px 0; border-radius: 0; padding: 4px 16px 28px; min-height: calc(100vh - 60px); } }
-@media (min-width: 901px) { .sl-cp { max-width: 720px; padding: 14px 18px 26px; } }
+@media (min-width: 901px) { .sl-cp { padding: 16px 20px 28px; } }
+/* 两栏：手机和窄屏时 .sl-cp-col 摊平成一列（充值排到最后，和原顺序一致）；够宽时左右两栏 */
+.sl-cp-cols { display: flex; flex-direction: column; }
+.sl-cp-col { display: contents; }
+.sl-cp-rc { order: 1; }
+@media (min-width: 1200px) {
+  .sl-cp-cols { flex-direction: row; align-items: flex-start; gap: 16px; }
+  .sl-cp-col { display: block; flex: 1 1 0; min-width: 0; }
+  .sl-cp-col:empty { display: none; }
+  .sl-cp-rc { order: 0; }
+  .sl-cp-hero { min-height: 220px; padding: 26px 28px 72px; }
+  .sl-cp-hero h2 { font-size: 34px; }
+  .sl-cp-cd { left: 28px; bottom: 22px; }
+  /* 场景图按 390 宽设计，铺满整条横幅会被放大裁切（月亮被切掉、树太大），电脑端按原比例只放在右侧 */
+  .sl-cp-hero .sl-cp-scene { left: auto; width: 440px; max-width: 60%; }
+}
 .sl-cp-scene { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .sl-cp-hero { position: relative; overflow: hidden; min-height: 236px; padding: 22px 20px 72px; border-radius: 22px; color: var(--cp-text); background: radial-gradient(120% 90% at 80% 0%, #1b2740 0%, #0e1524 62%); box-shadow: inset 0 0 0 1px var(--cp-line); }
 .sl-cp-hero-body { position: relative; z-index: 1; }
