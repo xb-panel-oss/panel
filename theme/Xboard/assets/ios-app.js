@@ -1580,6 +1580,55 @@
     return '';
   }
 
+  // 下单须知内容（后台可改，关闭时为空）；站点配置还没加载到就现取一次
+  function loadOrderNotice() {
+    if (state.userConfig) return Promise.resolve(state.userConfig.order_notice || '');
+    return api('user/comm/config').then(function (r) {
+      state.userConfig = r.data;
+      return (r.data && r.data.order_notice) || '';
+    });
+  }
+
+  // 下单须知：盖在下单弹窗上面，返回后已选的周期和优惠码都还在。一行一条，第一个冒号前面加粗
+  function openOrderNotice(backdrop, text, onAgree) {
+    var items = String(text).split('\n').map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) {
+      var m = l.match(/^([^：:]{1,20})[：:]\s*(.+)$/);
+      return '<li>' + (m ? '<b>' + esc(m[1]) + '</b><span>' + esc(m[2]) + '</span>' : '<span>' + esc(l) + '</span>') + '</li>';
+    }).join('');
+    var layer = document.createElement('div');
+    layer.className = 'sl-onotice';
+    layer.innerHTML =
+      '<div class="sl-onotice-card" role="alertdialog" aria-modal="true" aria-labelledby="sl-onotice-title" aria-describedby="sl-onotice-list" tabindex="-1">' +
+        '<div class="sl-onotice-head"><span class="sl-onotice-ico" aria-hidden="true">' + ICONS.shield + '</span><strong id="sl-onotice-title">购买须知</strong></div>' +
+        '<ol class="sl-onotice-list" id="sl-onotice-list">' + items + '</ol>' +
+        '<div class="sl-onotice-acts">' +
+          '<button type="button" class="ios-btn ios-btn-gray" id="sl-onotice-cancel">再想想</button>' +
+          '<button type="button" class="ios-btn ios-btn-primary" id="sl-onotice-ok">我已知晓，继续下单</button>' +
+        '</div>' +
+      '</div>';
+    var card = layer.firstChild;
+    var ok = layer.querySelector('#sl-onotice-ok');
+    var cancel = layer.querySelector('#sl-onotice-cancel');
+    function close() {
+      layer.remove();
+      var submit = backdrop.querySelector('#sl-order-submit');
+      if (submit) submit.focus({ preventScroll: true });
+    }
+    ok.addEventListener('click', function () { close(); onAgree(); });
+    cancel.addEventListener('click', close);
+    layer.addEventListener('click', function (e) { if (e.target === layer) close(); });
+    // 拦住按键，不让下层弹窗的 Esc / Tab 处理接管
+    layer.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' && e.key !== 'Tab') return;
+      e.stopPropagation();
+      if (e.key === 'Escape') { close(); return; }
+      e.preventDefault();
+      (document.activeElement === ok ? cancel : ok).focus();
+    });
+    backdrop.appendChild(layer);
+    card.focus({ preventScroll: true });
+  }
+
   function openPlanCheckoutSheet(plan) {
     var available = planPeriods(plan);
     if (!available.length) { toast('该套餐暂无可用购买周期', true); return; }
@@ -1942,28 +1991,44 @@
           });
           return;
         }
-        var code = couponInfo ? couponInfo._code : '';
+        // 先弹下单须知，确认后才创建订单
         btn.disabled = true;
-        btn.textContent = '创建订单中...';
-        api('user/order/save', {
-          method: 'POST',
-          body: { plan_id: plan.id, period: selectedPeriod, coupon_code: code || undefined }
-        }).then(function (r) {
-          var tradeNo = r.data;
-          toast('订单创建成功');
-          state.orders = null;
-          openOrderDetailSheet(tradeNo);
+        loadOrderNotice().then(function (text) {
+          btn.disabled = false;
+          // 等须知内容时弹窗已经关掉，就不再继续
+          if (!document.body.contains(root)) return;
+          if (text) openOrderNotice(root, text, function () { createOrder(root); });
+          else createOrder(root);
         }).catch(function (e) {
           btn.disabled = false;
-          btn.textContent = '提交订单并支付';
-          toast(e.message, true);
-          if (String(e.message || '').indexOf('未付款') !== -1) {
-            api('user/order/fetch?status=0').then(function (ord) {
-              pendingOrders = Array.isArray(ord.data) ? ord.data : [];
-              renderCheckout(root);
-            }).catch(function () {});
-          }
+          toast((e && e.message) || '购买须知加载失败，请重试', true);
         });
+      });
+    }
+
+    function createOrder(root) {
+      var btn = root.querySelector('#sl-order-submit');
+      var code = couponInfo ? couponInfo._code : '';
+      btn.disabled = true;
+      btn.textContent = '创建订单中...';
+      api('user/order/save', {
+        method: 'POST',
+        body: { plan_id: plan.id, period: selectedPeriod, coupon_code: code || undefined }
+      }).then(function (r) {
+        var tradeNo = r.data;
+        toast('订单创建成功');
+        state.orders = null;
+        openOrderDetailSheet(tradeNo);
+      }).catch(function (e) {
+        btn.disabled = false;
+        btn.textContent = '提交订单并支付';
+        toast(e.message, true);
+        if (String(e.message || '').indexOf('未付款') !== -1) {
+          api('user/order/fetch?status=0').then(function (ord) {
+            pendingOrders = Array.isArray(ord.data) ? ord.data : [];
+            renderCheckout(root);
+          }).catch(function () {});
+        }
       });
     }
 

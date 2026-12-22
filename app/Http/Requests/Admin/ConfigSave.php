@@ -36,6 +36,8 @@ class ConfigSave extends FormRequest
         'currency' => '',
         'currency_symbol' => '',
         'ticket_must_wait_reply' => '',
+        'order_notice_enable' => 'boolean',
+        'order_notice_text' => 'nullable|string|max:2000',
         // subscribe
         'plan_change_enable' => '',
         'reset_traffic_method' => 'in:0,1,2,3,4',
@@ -133,6 +135,7 @@ class ConfigSave extends FormRequest
             'tos_url.url' => '服务条款URL格式不正确，必须携带http(s)://',
             'telegram_webhook_url.url' => 'Telegram Webhook地址格式不正确，必须携带http(s)://',
             'telegram_discuss_link.url' => 'Telegram群组地址必须为URL格式，必须携带http(s)://',
+            'order_notice_text.max' => '下单须知内容不能超过 2000 字',
             'logo.url' => 'LOGO URL格式不正确，必须携带https(s)://',
             'secure_path.min' => '后台路径长度最小为8位',
             'secure_path.regex' => '后台路径只能为字母或数字',

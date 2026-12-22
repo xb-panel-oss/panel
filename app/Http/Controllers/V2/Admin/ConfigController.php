@@ -8,6 +8,7 @@ use App\Models\SubscribeTemplate;
 use App\Services\MailService;
 use App\Services\TelegramService;
 use App\Services\ThemeService;
+use App\Support\OrderNotice;
 use App\Utils\Dict;
 use Illuminate\Http\Request;
 
@@ -167,6 +168,8 @@ class ConfigController extends Controller
                 'currency' => admin_setting('currency', 'CNY'),
                 'currency_symbol' => admin_setting('currency_symbol', '¥'),
                 'ticket_must_wait_reply' => (bool) admin_setting('ticket_must_wait_reply', 0),
+                'order_notice_enable' => OrderNotice::enabled(),
+                'order_notice_text' => OrderNotice::text(),
             ],
             'subscribe' => [
                 'plan_change_enable' => (bool) admin_setting('plan_change_enable', 1),

@@ -119,7 +119,15 @@ const extraArticles = [
 const config = {
   app_name: values.title, app_description: values.description, email_verify: 0, is_recaptcha: 0,
   is_register: 1, currency: 'CNY', currency_symbol: '¥', is_telegram: 0,
-  withdraw_methods: ['支付宝'], withdraw_close: 0, commission_withdraw_limit: 100, commission_distribution_enable: 0
+  withdraw_methods: ['支付宝'], withdraw_close: 0, commission_withdraw_limit: 100, commission_distribution_enable: 0,
+  // 与 App\Support\OrderNotice::DEFAULT_TEXT 一致
+  order_notice: [
+    '不支持退款：套餐是虚拟商品，一经售出不支持退款，也不能以「无法使用」为由要求退款。',
+    '不放心可以先测试：可以先买最便宜的套餐试用，满意后再买合适的套餐。用来测试的套餐同样不支持退款。',
+    '节点都经过充分测试：节点正常时，不会出现只有你一个人用不了的情况。',
+    '如果只有你用不了：通常是网络环境、客户端配置或软件版本的问题，请先逐项检查，也可以提交工单，我们会协助排查。',
+    '谢绝恶意下单：同行故意找茬、抹黑的，我们不予处理。'
+  ].join('\n')
 };
 
 const activities = [

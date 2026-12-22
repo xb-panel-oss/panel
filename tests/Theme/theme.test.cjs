@@ -317,6 +317,60 @@ test('order checkout renders image payment icons cleanly and lets user switch pa
   } finally { dom.window.close(); }
 });
 
+test('order notice must be confirmed before the order is created', async () => {
+  const { dom, calls } = await mountSpa('#/plan/1', {
+    'user/plan/fetch': [{ id: 1, name: '月付50G', month_price: 1788, transfer_enable: 50, show: 1, sell: 1 }],
+    'user/getSubscribe': { plan_id: null, plan: null, u: 0, d: 0, transfer_enable: 0 },
+    'user/comm/config': { currency_symbol: '¥', order_notice: '不支持退款：一经售出<img src=x>\n\n没有标题的一行' },
+    'user/order/preview': { total_amount: 1788 },
+    'user/order/save': 'TR123'
+  });
+  try {
+    const doc = dom.window.document;
+    const wait = () => new Promise(resolve => setTimeout(resolve, 30));
+    const saved = () => calls.filter(([url]) => String(url).includes('user/order/save')).length;
+    await wait();
+    doc.getElementById('sl-order-submit').click();
+    await wait();
+    const items = doc.querySelectorAll('.sl-onotice-list li');
+    assert.equal(items.length, 2);
+    assert.equal(items[0].querySelector('b').textContent, '不支持退款');
+    assert.equal(doc.querySelector('.sl-onotice img'), null);
+    assert.equal(saved(), 0);
+
+    // 返回：须知关掉，下单弹窗还在，没有下单
+    doc.getElementById('sl-onotice-cancel').click();
+    assert.equal(doc.querySelector('.sl-onotice'), null);
+    assert.ok(doc.getElementById('sl-order-submit'));
+    assert.equal(saved(), 0);
+
+    doc.getElementById('sl-order-submit').click();
+    await wait();
+    doc.getElementById('sl-onotice-ok').click();
+    await wait();
+    assert.equal(saved(), 1);
+  } finally { dom.window.close(); }
+});
+
+test('order is created directly when the order notice is turned off', async () => {
+  const { dom, calls } = await mountSpa('#/plan/1', {
+    'user/plan/fetch': [{ id: 1, name: '月付50G', month_price: 1788, transfer_enable: 50, show: 1, sell: 1 }],
+    'user/getSubscribe': { plan_id: null, plan: null, u: 0, d: 0, transfer_enable: 0 },
+    'user/comm/config': { currency_symbol: '¥', order_notice: null },
+    'user/order/preview': { total_amount: 1788 },
+    'user/order/save': 'TR123'
+  });
+  try {
+    const doc = dom.window.document;
+    const wait = () => new Promise(resolve => setTimeout(resolve, 30));
+    await wait();
+    doc.getElementById('sl-order-submit').click();
+    await wait();
+    assert.equal(doc.querySelector('.sl-onotice'), null);
+    assert.equal(calls.filter(([url]) => String(url).includes('user/order/save')).length, 1);
+  } finally { dom.window.close(); }
+});
+
 test('liquid glass dock persists across route changes without resetting lens to left', async () => {
   const { dom } = await mountSpa('#/node', {
     'user/server/fetch': [],

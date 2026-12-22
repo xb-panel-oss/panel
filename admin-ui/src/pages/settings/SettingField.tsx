@@ -131,6 +131,9 @@ export function SettingField({ def, value, original, onChange, plans }: {
     case 'list':
       control = <ListInput label={def.label} value={value} onChange={onChange} sep={def.separator ?? 'line'} placeholder={def.placeholder} />;
       break;
+    case 'textarea':
+      control = <Textarea value={value ?? ''} rows={8} placeholder={def.placeholder} onChange={(e) => onChange(e.target.value)} />;
+      break;
     case 'number':
       control = <Input type="number" inputMode="decimal" step={def.step ?? '1'} value={value ?? ''} placeholder={def.placeholder} suffix={def.suffix} onChange={(e) => onChange(e.target.value)} />;
       break;

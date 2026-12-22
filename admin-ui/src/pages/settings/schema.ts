@@ -3,6 +3,7 @@
 
 export type FieldType =
   | 'text'
+  | 'textarea'
   | 'url'
   | 'number'
   | 'switch'
@@ -68,6 +69,13 @@ export const SECTIONS: SectionDef[] = [
           { key: 'ticket_must_wait_reply', label: '工单等待回复限制', type: 'switch', hint: '开启后，用户在管理员回复前无法在同一工单内连续发送消息。' },
           { key: 'try_out_plan_id', label: '注册试用', type: 'plan', hint: '选择注册后赠送试用的套餐，没有选项请先到套餐管理添加。' },
           { key: 'try_out_hour', label: '注册试用时长', type: 'number', suffix: '小时', when: (v) => Number(v.try_out_plan_id) > 0 },
+        ],
+      },
+      {
+        title: '下单须知',
+        fields: [
+          { key: 'order_notice_enable', label: '下单前弹出须知', type: 'switch', full: true, hint: '开启后，用户点「提交订单并支付」时先弹出须知，点「我已知晓，继续下单」才会创建订单。新购、续费和购买重置包都会弹出。' },
+          { key: 'order_notice_text', label: '须知内容', type: 'textarea', full: true, when: (v) => !!v.order_notice_enable, hint: '一行一条，每行第一个冒号前面的文字会加粗当小标题。清空后保存会恢复默认内容。' },
         ],
       },
       {

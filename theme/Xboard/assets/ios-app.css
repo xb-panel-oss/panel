@@ -3237,3 +3237,20 @@ html.dark .sl-tgp-text code, html.dark .sl-tgp-btn.is-ghost, html.dark .sl-tgp-n
 /* 下雪 */
 .sl-snow { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 46; }
 @media (prefers-reduced-motion: reduce) { .sl-cp-chip.is-on .sl-cp-eq i { animation: none; height: 8px; } }
+/* 下单须知：盖在下单弹窗上 */
+.sl-onotice { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0, 0, 0, 0.45); }
+.sl-onotice-card { display: flex; flex-direction: column; width: 100%; max-width: 400px; max-height: 100%; overflow: hidden; border-radius: 22px; background: var(--ios-surface); color: var(--ios-text); box-shadow: var(--ios-shadow-lg); animation: iosSheetIn 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
+.sl-onotice-card:focus { outline: none; }
+.sl-onotice-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 20px 20px 4px; font-size: 18px; }
+.sl-onotice-ico { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: var(--ios-accent); background: var(--ios-accent-soft); }
+.sl-onotice-ico svg { width: 18px; height: 18px; stroke-width: 1.8; }
+.sl-onotice-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; counter-reset: on; margin: 0; padding: 8px 20px 4px; }
+.sl-onotice-list li { counter-increment: on; position: relative; padding: 9px 0 9px 28px; font-size: 13.5px; line-height: 1.6; }
+.sl-onotice-list li + li { border-top: 0.5px solid var(--ios-line); }
+.sl-onotice-list li::before { content: counter(on); position: absolute; left: 0; top: 11px; width: 18px; height: 18px; border-radius: 50%; background: var(--ios-fill-2); color: var(--ios-muted); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
+.sl-onotice-list b { display: block; font-size: 14.5px; font-weight: 600; }
+.sl-onotice-list b + span { color: var(--ios-muted); }
+.sl-onotice-acts { flex: none; display: flex; gap: 10px; padding: 14px 20px 20px; }
+.sl-onotice-acts .ios-btn { flex: 1; min-height: 46px; padding-left: 10px; padding-right: 10px; white-space: nowrap; }
+.sl-onotice-acts .ios-btn-primary { flex: 2; }
+@media (prefers-reduced-motion: reduce) { .sl-onotice-card { animation: none; } }
