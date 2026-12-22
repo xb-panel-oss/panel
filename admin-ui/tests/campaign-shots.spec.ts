@@ -29,15 +29,16 @@ const spring = {
   giftcard_note: '红包卡掉落：除夕、初一、初五、元宵晚 8 点，每次 20 张，先到先得',
 };
 const coupons = [
-  { id: 21, name: '新春主码', code: 'SPRING27', type: 2, value: 12, show: true, started_at: spring.start_at, ended_at: spring.end_at },
+  { id: 21, name: '新春主码', code: 'SPRING27', type: 2, value: 12, show: true, started_at: spring.start_at, ended_at: spring.end_at, limit_period: ['quarterly', 'half_yearly', 'yearly'] },
   { id: 22, name: '除夕闪购', code: 'CHUXI80', type: 2, value: 20, show: true, started_at: eve, ended_at: eve + 3 * day },
   { id: 23, name: '元宵闪购', code: 'YUANXIAO80', type: 2, value: 20, show: true, started_at: eve + 14 * day, ended_at: eve + 16 * day },
-  { id: 11, name: '冬日主码', code: 'WINTER26', type: 2, value: 15, show: true, started_at: start, ended_at: start + 13 * day },
+  { id: 11, name: '冬日主码', code: 'WINTER26', type: 2, value: 15, show: true, started_at: start, ended_at: start + 13 * day, limit_period: ['quarterly', 'half_yearly', 'yearly'] },
   { id: 12, name: '圣诞闪购', code: 'XMAS80', type: 2, value: 20, show: true, started_at: start, ended_at: start + 5 * day },
   { id: 13, name: '元旦闪购', code: 'NY80', type: 2, value: 20, show: true, started_at: start, ended_at: start + 13 * day },
 ];
 
-async function setup(page: Page, theme: string, cfg: object = config) {
+async function setup(page: Page, theme: string, cfg: object = config, now = '2026-12-25T15:00:00+08:00') {
+  await page.clock.setFixedTime(new Date(now));
   await page.addInitScript((t) => {
     localStorage.setItem('XBOARD_ACCESS_TOKEN', JSON.stringify({ value: 'Bearer x', time: Date.now(), expire: Date.now() + 86400000 }));
     localStorage.setItem('XBOARD_ADMIN_NEXT_THEME', t);
@@ -47,23 +48,44 @@ async function setup(page: Page, theme: string, cfg: object = config) {
     const data = path === '/campaign/config' ? cfg : path === '/activity/coupons' ? coupons : path === '/user/info' ? { email: 'admin@example.com', is_admin: true } : true;
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data }) });
   });
-}
-
-for (const [theme, label] of [['soft', '活泼柔和'], ['dark', '暗色科技']] as const) {
-  test(`节日活动 ${label} @mobile`, async ({ page, isMobile }) => {
-    if (isMobile && theme !== 'soft') return;
-    await setup(page, theme);
-    await page.goto('/assets/admin-next/#/campaign');
-    await page.locator('.cp-admin').waitFor();
-    await page.waitForTimeout(500);
-    await page.screenshot({ path: `${DIR}/后台-${isMobile ? '手机-' : ''}节日活动-${label}.png`, fullPage: true });
-  });
-}
-
-test('节日活动 新春主题 @mobile', async ({ page, isMobile }) => {
-  await setup(page, 'soft', spring);
   await page.goto('/assets/admin-next/#/campaign');
   await page.locator('.cp-admin').waitFor();
   await page.waitForTimeout(500);
-  await page.screenshot({ path: `${DIR}/后台-${isMobile ? '手机-' : ''}节日活动-新春主题.png`, fullPage: true });
+}
+
+test.use({ deviceScaleFactor: 2 });
+const TABS = ['基本信息', '优惠与闪购', '引流与抽奖', '氛围'];
+
+for (const [theme, label] of [['soft', '活泼柔和'], ['classic', '企业经典'], ['dark', '暗色科技']] as const) {
+  test(`节日活动 ${label} @mobile`, async ({ page, isMobile }) => {
+    if (isMobile && theme !== 'soft') return;
+    await setup(page, theme);
+    const pre = `${DIR}/${isMobile ? '手机' : '电脑'}-${label}`;
+    for (const [i, t] of TABS.entries()) {
+      if (theme !== 'soft' && i > 1) break;
+      await page.getByRole('tab', { name: t }).click();
+      if (i === 1) await page.locator('.cp-admin-flash-h').nth(1).click();
+      await page.waitForTimeout(400);
+      if (!isMobile) await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path: `${pre}-${i + 1}-${t}.png`, fullPage: isMobile });
+    }
+    if (isMobile) {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.getByRole('button', { name: '预览' }).click();
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `${pre}-5-预览.png` });
+    }
+  });
+}
+
+test('节日活动 新春主题和问题清单', async ({ page }) => {
+  const bad = { ...spring, flashes: [spring.flashes[0], { ...spring.flashes[1], title: '', coupon_id: null }] };
+  await setup(page, 'soft', bad, '2027-01-20T12:00:00+08:00');
+  await page.getByLabel('副标题').fill('羊年顺意');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${DIR}/电脑-新春主题-问题清单.png` });
+  await page.getByRole('radio', { name: '打开弹窗' }).click();
+  await page.locator('.cp-admin-aside').screenshot({ path: `${DIR}/预览-新春-打开弹窗.png` });
+  await page.getByRole('radio', { name: '活动页' }).click();
+  await page.locator('.cp-admin-aside').screenshot({ path: `${DIR}/预览-新春-活动页.png` });
 });

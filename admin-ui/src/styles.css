@@ -2301,19 +2301,194 @@ button.user-tag { cursor: pointer; font-family: inherit; }
 .cap-rules .form-grid > .field { margin-top: 0; }
 
 /* 节日活动 */
-.cp-admin { display: grid; gap: 16px; max-width: 980px; }
-.cp-admin > .card { margin: 0; }
-.cp-admin-status { display: inline-flex; align-items: center; gap: 10px; }
+.cp-admin { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.cp-admin .card { margin: 0; }
+.btn.cp-admin-preview-btn { display: none; }
 .cp-admin-title { display: inline-flex; align-items: center; gap: 6px; }
-.cp-admin-switches { display: grid; gap: 12px; margin-top: 16px; }
-.cp-admin-switches:first-child { margin-top: 0; }
-.cp-admin-warn { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 9px 12px; border-radius: var(--radius-sm); font-size: 12.5px; color: var(--warning, #b45309); background: color-mix(in srgb, var(--warning, #f59e0b) 12%, transparent); }
-.cp-admin-flash { padding: 14px 0 16px; }
-.cp-admin-flash + .cp-admin-flash { border-top: 1px solid var(--border); }
-.cp-admin-flash:first-of-type { padding-top: 0; }
-.cp-admin-flash-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-.cp-admin-periods { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+.cp-admin-warntext { color: var(--warning); font-size: 12px; }
+/* 顶部：状态、排期、问题清单 */
+.cp-admin-head { display: flex; align-items: center; gap: 14px; }
+.cp-admin-thumb { position: relative; flex: none; width: 92px; height: 56px; border-radius: var(--radius-sm); overflow: hidden; background: var(--cp-hero-bg); }
+.cp-admin-head-main { flex: 1; min-width: 0; }
+.cp-admin-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cp-admin-name b { font-size: 17px; font-weight: 700; }
+.cp-admin-when { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; font-size: 13px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.cp-admin-toggle { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.cp-admin-issues { list-style: none; margin: 14px 0 0; padding: 4px 12px; border-radius: var(--radius-sm); background: var(--warning-soft); }
+.cp-admin-issues li { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 13px; color: var(--text); }
+.cp-admin-issues li svg { flex: none; color: var(--warning); }
+.cp-admin-issues li.is-error svg { color: var(--danger); }
+.cp-admin-issues li span { flex: 1; min-width: 0; }
+.cp-admin-issues button { flex: none; padding: 2px 4px; border: 0; background: none; font: inherit; font-weight: 600; color: var(--accent-text); cursor: pointer; }
+/* 排期条 */
+.cpt { position: relative; margin-top: 18px; padding-top: 16px; display: grid; gap: 6px; --cpt-name: 44px; }
+.cpt-empty { margin-top: 14px; padding: 14px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); font-size: 13px; color: var(--text-3); }
+.cpt-lane { display: flex; align-items: flex-start; }
+.cpt-name { flex: none; width: var(--cpt-name); line-height: 24px; font-size: 12px; color: var(--text-3); }
+.cpt-rows { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.cpt-track { position: relative; height: 24px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
+.cpt-bar { position: absolute; top: 0; bottom: 0; min-width: 8px; padding: 0 8px; border: 0; border-radius: 6px; display: flex; align-items: center; font: inherit; font-size: 12px; font-weight: 600; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent-text); text-align: left; }
+.cpt-bar > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cpt-lane.is-flash .cpt-bar { background: var(--accent); color: var(--on-accent, #fff); cursor: pointer; }
+.cpt-lane.is-flash .cpt-bar.is-bad { background: var(--warning); color: #fff; }
+.cpt-lane.is-music .cpt-bar { background: color-mix(in srgb, var(--success) 18%, transparent); color: var(--success); }
+.cpt-axis { position: relative; height: 18px; margin-left: var(--cpt-name); font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.cpt-axis span { position: absolute; top: 2px; padding-left: 5px; border-left: 1px solid var(--border-strong); line-height: 14px; }
+.cpt-axis span.is-end { transform: translateX(-100%); padding: 0 5px 0 0; border-left: 0; border-right: 1px solid var(--border-strong); }
+.cpt-over { position: absolute; top: 0; bottom: 20px; left: var(--cpt-name); right: 0; pointer-events: none; }
+.cpt-over i { position: absolute; top: 14px; bottom: 0; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--danger); }
+.cpt-over b { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font-size: 10.5px; font-style: normal; font-weight: 600; line-height: 14px; white-space: nowrap; color: var(--danger); }
+/* 左设置右预览 */
+.cp-admin-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.cp-admin-form { min-width: 0; scroll-margin-top: 80px; }
+.cp-admin-panel .tabs { margin: 0; padding: 6px 12px 0; }
+.cp-admin-count { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 5px; border-radius: 999px; font-size: 11px; font-style: normal; font-weight: 700; color: #fff; background: var(--warning); }
+.cp-admin-count.is-error { background: var(--danger); }
+.cp-admin-pane { padding: 20px; }
+.cp-admin-pane .form-grid { align-items: start; }
+.cp-admin-gap { margin-top: 18px; }
+.cp-admin-tip { margin: 12px 0 0; line-height: 1.6; }
+.cp-admin-sw { font-size: 13.5px; font-weight: 600; }
+.cp-admin-switches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+.form-grid + .cp-admin-switches { margin-top: 18px; }
+.cp-admin-sec { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; min-height: 30px; }
+.cp-admin-sec.is-next { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border); }
+.cp-admin-sec h4 { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 650; }
+.cp-admin-sec h4 small { font-size: 12px; font-weight: 500; color: var(--text-3); }
+.cp-admin-link { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+.cp-admin-themes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+.cp-admin-theme { display: flex; flex-direction: column; padding: 0; overflow: hidden; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.cp-admin-theme.is-active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.cp-admin-theme-img { position: relative; display: block; width: 100%; height: 88px; background: var(--cp-hero-bg); }
+.cp-admin-theme-img .cpv-scene { left: auto; width: 100%; max-width: 230px; }
+.cp-admin-theme-text { padding: 10px 12px; display: grid; gap: 3px; font-size: 12px; line-height: 1.5; color: var(--text-3); }
+.cp-admin-theme-text b { font-size: 13.5px; color: var(--text); }
+.cp-admin-theme-text small { margin-left: 6px; font-size: 12px; font-weight: 500; color: var(--text-3); }
+.cp-admin-flashes { display: grid; gap: 10px; }
+.cp-admin-flash { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.cp-admin-flash.is-open { border-color: var(--border-strong); }
+.cp-admin-flash-h { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 14px; border: 0; background: var(--surface); font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.cp-admin-flash.is-open .cp-admin-flash-h { background: var(--surface-2); }
+@media (hover: hover) { .cp-admin-flash-h:hover { background: var(--surface-hover); } }
+.cp-admin-flash-dt { flex: none; width: 46px; text-align: center; font-variant-numeric: tabular-nums; }
+.cp-admin-flash-dt b { display: block; font-size: 15px; }
+.cp-admin-flash-dt small, .cp-admin-flash-t small { font-size: 12px; color: var(--text-3); }
+.cp-admin-flash-t { flex: 1; min-width: 0; }
+.cp-admin-flash-t b { display: block; font-size: 13.5px; font-weight: 600; }
+.cp-admin-flash-t small { display: block; margin-top: 2px; }
+.cp-admin-ico-warn { flex: none; color: var(--warning); }
+.cp-admin-ico-error { flex: none; color: var(--danger); }
+.cp-admin-chev { flex: none; color: var(--text-3); transition: transform 0.2s; }
+.cp-admin-flash.is-open .cp-admin-chev { transform: rotate(180deg); }
+.cp-admin-flash-b { padding: 16px 14px 12px; border-top: 1px solid var(--border); }
+.cp-admin-flash-f { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.cp-admin-quick { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.cp-admin-periods { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .cp-admin-period { display: grid; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+/* 保存条只占左栏，不挡右边的预览 */
+.cp-admin-save { bottom: 12px; margin-right: 360px; border: 1px solid var(--border); border-radius: var(--radius); }
+.cp-admin-save .save-bar-text small { display: block; margin-top: 2px; font-size: 12px; font-weight: 500; color: var(--text-3); }
+.cp-admin-aside { position: sticky; top: 76px; }
+/* 用户端预览：配色与 ios-app.css 的 .sl-cp 一致，不跟后台主题走 */
+.cpv-scope {
+  --cp-bg: #0b0f17; --cp-surface: #121826; --cp-line: rgba(255, 255, 255, 0.08); --cp-text: #eef1f6; --cp-sub: #8a93a6; --cp-red: #e5484d; --cp-chip: rgba(255, 255, 255, 0.08);
+  --cp-hero-bg: radial-gradient(120% 90% at 80% 0%, #1b2740 0%, #0e1524 62%);
+}
+.cpv-scope.is-spring {
+  --cp-bg: #130c0d; --cp-surface: #1e1415; --cp-line: rgba(255, 232, 220, 0.09); --cp-text: #f7f0ea; --cp-sub: #ab9891; --cp-red: #ee5a4b; --cp-chip: rgba(255, 232, 220, 0.09);
+  --cp-hero-bg: radial-gradient(110% 100% at 82% 6%, #4a1a19 0%, #2a1213 46%, #190e0f 100%);
+}
+.cpv { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.cpv-phone { position: relative; width: 100%; max-width: 340px; border: 6px solid #1c1c1e; border-radius: 32px; overflow: hidden; background: #f3f6fa; color: #101828; font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', system-ui, sans-serif; }
+.cpv-screen { position: relative; height: clamp(380px, calc(100vh - 290px), 560px); overflow-y: auto; padding: 14px; scrollbar-width: none; }
+.cpv-screen::-webkit-scrollbar { display: none; }
+.cpv-screen.is-page { padding: 0; background: #0b0f17; }
+.cpv-screen.is-popup { padding: 0; background: #8c8f94; display: flex; flex-direction: column; }
+.cpv-screen.is-off > * { opacity: 0.3; }
+.cpv-off { position: absolute; left: 14px; right: 14px; bottom: 16px; padding: 9px 12px; border-radius: 12px; background: rgba(16, 24, 40, 0.88); color: #fff; font-size: 12.5px; text-align: center; }
+.cpv-note { margin: 0; max-width: 340px; font-size: 12px; line-height: 1.6; color: var(--text-3); text-align: center; }
+.cpv-h1 { margin: 6px 2px 12px; font-size: 21px; font-weight: 700; }
+.cpv-ghost { height: 58px; margin-top: 12px; border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1px #e6eaf0; }
+.cpv-ghost.is-tall { height: 120px; }
+.cpv-scene, .cpv-scene svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.cpv-body { position: relative; display: flex; flex-direction: column; align-items: flex-start; }
+.cpv-home { position: relative; overflow: hidden; padding: 15px 16px; border-radius: 18px; background: var(--cp-hero-bg); color: var(--cp-text); }
+.cpv-home .cpv-body > b { margin-top: 3px; font-size: 17px; }
+.cpv-eyebrow { font-size: 10.5px; letter-spacing: 0.14em; color: var(--cp-sub); }
+.cpv-sub { margin-top: 3px; font-size: 12px; color: var(--cp-sub); }
+.cpv-cd { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 11px; color: var(--cp-sub); }
+.cpv-cd-n { display: inline-flex; align-items: center; gap: 3px; }
+.cpv-cd-n b { min-width: 22px; padding: 2px 4px; border-radius: 6px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--cp-text); background: var(--cp-chip); }
+.cpv-cd-n i { font-style: normal; }
+.cpv-chips { display: flex; gap: 6px; margin-top: 12px; }
+.cpv-chip { display: inline-flex; align-items: center; gap: 5px; height: 25px; padding: 0 10px; border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--cp-text); background: var(--cp-chip); }
+.cpv-chip.is-on { color: #0b0f17; background: rgba(255, 255, 255, 0.92); }
+.cpv-chip.is-corner { position: absolute; right: 12px; bottom: 12px; padding: 0 9px; }
+.cpv-hero { position: relative; overflow: hidden; min-height: 196px; padding: 18px 16px; border-radius: 18px; background: var(--cp-hero-bg); color: var(--cp-text); }
+.cpv-hero.is-pop { min-height: 150px; }
+.cpv-hero h4 { margin: 6px 0 0; font-size: 22px; line-height: 1.25; }
+.cpv-hero > .cpv-cd { position: absolute; left: 16px; bottom: 14px; margin: 0; }
+.cpv-sheet { margin-top: auto; padding: 14px; border-radius: 20px 20px 0 0; background: #f3f6fa; }
+.cpv-sheet-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 15px; }
+.cpv-sheet-h span { padding: 5px 11px; border-radius: 9px; font-size: 12px; font-weight: 600; background: #e4e8ed; }
+.cpv-sheet ul { list-style: none; margin: 12px 2px; padding: 0; font-size: 12.5px; }
+.cpv-sheet li { position: relative; padding: 4px 0 4px 13px; }
+.cpv-sheet li::before { content: ''; position: absolute; left: 0; top: 11px; width: 5px; height: 5px; border-radius: 50%; background: #e5484d; }
+.cpv-btn { display: flex; align-items: center; justify-content: center; gap: 6px; height: 38px; margin-top: 8px; border-radius: 12px; font-size: 13px; font-weight: 600; background: #e0e5ea; }
+.cpv-btn.is-primary { color: #fff; background: #1f5fd6; }
+.cpv-page { min-height: 100%; padding: 12px; background: var(--cp-bg); color: var(--cp-text); }
+.cpv-sec { display: flex; justify-content: space-between; gap: 10px; margin: 16px 3px 8px; font-size: 11.5px; color: var(--cp-sub); }
+.cpv-card { padding: 12px; border-radius: 15px; background: var(--cp-surface); box-shadow: inset 0 0 0 1px var(--cp-line); }
+.cpv-card small { display: block; font-size: 11px; color: var(--cp-sub); }
+.cpv-card strong { font-size: 13px; font-weight: 600; }
+.cpv-card code { padding: 3px 7px; border-radius: 6px; font-size: 11.5px; letter-spacing: 0.04em; color: var(--cp-text); background: var(--cp-chip); border: 0; }
+.cpv-ticket { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.cpv-ticket > div { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.cpv-ticket > div:last-child { flex: none; align-items: center; gap: 8px; }
+.cpv-big { font-size: 24px; line-height: 1; color: var(--cp-red); }
+.cpv-pill { padding: 6px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: #0b0f17; background: #eef1f6; }
+.cpv-flash { display: flex; align-items: center; gap: 10px; padding: 9px 0; }
+.cpv-flash:first-child { padding-top: 0; }
+.cpv-flash:last-child { padding-bottom: 0; }
+.cpv-flash + .cpv-flash { border-top: 1px solid var(--cp-line); }
+.cpv-flash.is-ended, .cpv-flash.is-soldout { opacity: 0.55; }
+.cpv-flash-dt { flex: none; width: 42px; text-align: center; font-size: 14px; }
+.cpv-flash-m { flex: 1; min-width: 0; }
+.cpv-flash-m small { margin-top: 2px; }
+.cpv-flash-m > i { display: block; height: 3px; margin-top: 7px; border-radius: 3px; background: var(--cp-chip); }
+.cpv-tag { flex: none; padding: 3px 8px; border-radius: 999px; font-size: 10.5px; color: var(--cp-sub); background: var(--cp-chip); }
+.cpv-step { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 12.5px; font-weight: 600; }
+.cpv-step i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 11px; font-style: normal; color: var(--cp-sub); box-shadow: inset 0 0 0 1.5px var(--cp-line); }
+.cpv-reward { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 9px 11px; border-radius: 11px; font-size: 12px; background: color-mix(in srgb, var(--cp-red) 18%, transparent); }
+.cpv-reward b { color: #ff8a8e; }
+.cpv-drop { display: flex; gap: 7px; margin-top: 8px; padding: 9px 11px; border-radius: 10px; font-size: 11.5px; line-height: 1.6; color: var(--cp-sub); background: var(--cp-chip); }
+.cpv-drop svg { flex: none; margin-top: 3px; color: var(--cp-red); }
+.cpv-lot { margin-top: 12px; font-size: 12px; }
+.cpv-lot small { margin-bottom: 3px; }
+@media (max-width: 1100px) {
+  .cp-admin-grid { grid-template-columns: minmax(0, 1fr); }
+  .cp-admin-aside { display: none; }
+  .btn.cp-admin-preview-btn { display: inline-flex; }
+  .cp-admin-save { margin-right: 0; }
+}
+@media (max-width: 640px) {
+  .cp-admin-pane { padding: 16px; }
+  .cp-admin-head { flex-wrap: wrap; }
+  .cp-admin-thumb { width: 64px; height: 48px; }
+  .cp-admin-toggle { flex-direction: row; align-items: center; justify-content: space-between; width: 100%; padding-top: 12px; border-top: 1px solid var(--border); }
+  .cp-admin-switches { grid-template-columns: minmax(0, 1fr); }
+  .cp-admin-themes { gap: 10px; }
+  .cp-admin-theme-img { height: 72px; }
+  .cp-admin-theme-text small { display: block; margin-left: 0; }
+  .cp-admin-periods { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cp-admin-flash-h { gap: 10px; padding: 11px 12px; }
+  .cp-admin-issues button { padding: 8px 4px; }
+  .cpt { --cpt-name: 36px; }
+  .cpt-track, .cpt-name { height: 28px; line-height: 28px; }
+  .cpt-axis span:nth-child(even) { display: none; }
+  .cp-admin-save .btn { flex: 1; }
+  .cp-admin-save:not(.is-dirty) { display: none; }
+}
 
 /* 节点管理 → 在线用户：使用时段条、7×24 热力图 */
 .hour-strip { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 1.5px; width: 168px; height: 14px; }
