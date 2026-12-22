@@ -1058,6 +1058,7 @@
       loadTgPromo(),
       loadCampaign(),
       api('user/speedNotice').then(function (r) { state.speedNotice = (r.data && r.data.active) ? r.data : null; }).catch(function () {}),
+      api('user/shareNotice').then(function (r) { state.shareNotice = (r.data && r.data.active) ? r.data : null; }).catch(function () {}),
       api('user/lottery/status').then(function (r) { state.lottery = r.data || null; }).catch(function () {}),
       api('user/comm/config').then(function (r) { state.userConfig = r.data; }).catch(function () {}),
       loadCapacity(),
@@ -3302,6 +3303,18 @@
         '</div>';
     }
 
+    // 订阅多处同时使用的提示：提醒/限速时引导重置链接，已被重置时引导重新导入
+    var shareHtml = '';
+    if (pst !== 'none' && subStatus !== 'expired' && state.shareNotice && state.shareNotice.message) {
+      var wasReset = state.shareNotice.action === 'reset';
+      shareHtml =
+        '<div class="sl-sub-alert is-warn" role="status" id="sl-share-notice">' +
+          '<span class="sl-sub-alert-icon" aria-hidden="true">' + ICONS.alert + '</span>' +
+          '<span class="sl-sub-alert-text">' + esc(state.shareNotice.message) + '</span>' +
+          (wasReset ? '' : '<button type="button" class="ios-btn ios-btn-sm sl-sub-alert-btn" data-nav="profile">去重置</button>') +
+        '</div>';
+    }
+
     var inviteStat = (state.invite && Array.isArray(state.invite.stat)) ? state.invite.stat : null;
     var notices = Array.isArray(state.notices) ? state.notices : [];
     var dashNodes = dashboardNodes();
@@ -3342,6 +3355,7 @@
       '<div class="sl-stack-col">' +
         noticeHtml +
         alertHtml +
+        shareHtml +
         speedHtml +
         activityHtml +
 
@@ -7994,6 +8008,7 @@
             root.querySelector('#sl-reset-confirm').addEventListener('click', function () {
               runBusy(root.querySelector('#sl-reset-confirm'), '重置中...', function () { return api('user/resetSecurity').then(function (r) {
                 if (state.sub && r.data) state.sub.subscribe_url = r.data;
+                state.shareNotice = null;
                 toast('订阅链接已重置');
                 closeSheet();
                 render();

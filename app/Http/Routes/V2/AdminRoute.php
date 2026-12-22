@@ -31,6 +31,7 @@ use App\Http\Controllers\V2\Admin\SecurityController;
 use App\Http\Controllers\V2\Admin\AdminController;
 use App\Http\Controllers\V2\Admin\ReportController;
 use App\Http\Controllers\V2\Admin\BackupController;
+use App\Http\Controllers\V2\Admin\ShareGuardController;
 use App\Http\Controllers\V2\Admin\SpeedLimitController;
 use App\Http\Controllers\V2\Admin\SpeedtestAppController;
 use App\Http\Controllers\V2\Admin\BalanceLogController;
@@ -211,6 +212,12 @@ class AdminRoute
                 $router->get('/blacklist', [RiskController::class, 'blacklist']);
                 $router->post('/blacklist/save', [RiskController::class, 'saveBlacklist']);
                 $router->post('/blacklist/add', [RiskController::class, 'addBlacklist']);
+                // 防共享
+                $router->get('/share/overview', [ShareGuardController::class, 'overview']);
+                $router->get('/share/events', [ShareGuardController::class, 'events']);
+                $router->post('/share/settings', [ShareGuardController::class, 'saveSettings']);
+                $router->post('/share/handle', [ShareGuardController::class, 'handle']);
+                $router->post('/share/ignore', [ShareGuardController::class, 'ignore']);
             });
 
             // 佣金管理

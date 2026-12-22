@@ -155,6 +155,15 @@ class UserController extends Controller
         return $this->success(app(\App\Services\SpeedLimitService::class)->userNotice($user));
     }
 
+    /** 首页提示：订阅多处同时使用时返回提示语，否则 active=false */
+    public function shareNotice(Request $request)
+    {
+        $user = User::find($request->user()->id);
+        return $this->success($user
+            ? app(\App\Services\ShareGuardService::class)->userNotice($user)
+            : ['active' => false]);
+    }
+
     public function getSubscribe(Request $request)
     {
         $user = User::where('id', $request->user()->id)

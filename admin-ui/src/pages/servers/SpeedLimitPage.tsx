@@ -439,6 +439,7 @@ export default function SpeedLimitPage() {
             <option value="manual">手动限速</option>
             <option value="burst">突发高流量</option>
             <option value="usage">周期用量</option>
+            <option value="share">多处同时使用</option>
           </Select>
           {filtered && <Button variant="ghost" size="sm" icon={<X size={14} />} onClick={() => { setKw(''); setSource(''); setStatus('active'); setPage(1); }}>清除筛选</Button>}
         </div>

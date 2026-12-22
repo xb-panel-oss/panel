@@ -44,6 +44,7 @@ class UserRoute
             $router->post('/getQuickLoginUrl', [UserController::class, 'getQuickLoginUrl']);
             $router->get('/getActiveSession', [UserController::class, 'getActiveSession']);
             $router->get('/speedNotice', [UserController::class, 'speedNotice']);
+            $router->get('/shareNotice', [UserController::class, 'shareNotice']);
             $router->post('/removeActiveSession', [UserController::class, 'removeActiveSession']);
             $router->post('/removeOtherSessions', [UserController::class, 'removeOtherSessions']);
             // Order

@@ -6,8 +6,10 @@ use App\Models\AdminAuditLog;
 use App\Models\LoginLog;
 use App\Models\SubscribeLog;
 use App\Models\NodeConnectionLog;
+use App\Services\ShareGuardService;
 use App\Services\SubscribeLogService;
 use App\Services\NodeConnectionLogService;
+use App\Models\ShareEvent;
 use App\Models\StatServer;
 use App\Models\StatUser;
 use App\Models\StatUserServer;
@@ -57,6 +59,7 @@ class ResetLog extends Command
             'v2_stat_server' => $this->deleteInBatches(StatServer::where('record_at', '<', $statBefore), $batch),
             'admin_audit_log' => $this->deleteInBatches(AdminAuditLog::where('created_at', '<', strtotime('-3 month', time())), $batch),
             'v2_subscribe_log' => $this->deleteInBatches(SubscribeLog::where('created_at', '<', time() - SubscribeLogService::KEEP_DAYS * 86400), $batch),
+            'v2_share_event' => $this->deleteInBatches(ShareEvent::where('created_at', '<', time() - ShareGuardService::KEEP_DAYS * 86400), $batch),
             'v2_node_connection_log' => $this->deleteInBatches(NodeConnectionLog::where('last_seen_at', '<', time() - NodeConnectionLogService::KEEP_DAYS * 86400), $batch),
             'v2_login_log' => $this->deleteInBatches(LoginLog::where('created_at', '<', strtotime('-6 month', time())), $batch),
         ];

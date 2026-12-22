@@ -39,6 +39,8 @@ class Kernel extends ConsoleKernel
         $schedule->command('mail:send-scheduled')->everyMinute()->onOneServer()->withoutOverlapping(10);
         // 限速规则：到期结束、按规则自动降速/恢复
         $schedule->command('speed-limit:evaluate')->everyMinute()->onOneServer()->withoutOverlapping(5);
+        // 防共享：多个网络持续同时使用同一订阅
+        $schedule->command('share-guard:evaluate')->everyMinute()->onOneServer()->withoutOverlapping(5);
         $schedule->command('check:traffic-exceeded')->everyMinute()->onOneServer()->withoutOverlapping(10)->runInBackground();
         // reset
         $schedule->command('reset:traffic')->everyMinute()->onOneServer()->withoutOverlapping(10);

@@ -127,7 +127,7 @@ class SpeedLimitService
 
         // 2. 不再满足条件的自动降速
         $activeAuto = SpeedLimit::whereNull('ended_at')
-            ->where('source', '!=', SpeedLimit::SOURCE_MANUAL)
+            ->whereNotIn('source', SpeedLimit::DIRECT_SOURCES)
             ->get();
         if ($activeAuto->isNotEmpty()) {
             $users = User::whereIn('id', $activeAuto->pluck('user_id')->unique())
@@ -338,7 +338,7 @@ class SpeedLimitService
                 /** @var Collection<int, SpeedLimit> $limits */
                 $limits = $rows->get($user->id, collect());
                 foreach ($limits as $l) {
-                    if ($l->source !== SpeedLimit::SOURCE_MANUAL && !$autoOn) {
+                    if (!in_array($l->source, SpeedLimit::DIRECT_SOURCES, true) && !$autoOn) {
                         continue;
                     }
                     if ($best === null || $l->speed_limit < $best['speed_limit']) {
@@ -367,7 +367,7 @@ class SpeedLimitService
                 ->where(function ($q) {
                     $q->whereNull('rule_id')->orWhereIn('rule_id', SpeedRule::where('enabled', true)->select('id'));
                 })
-                ->when(!$autoOn, fn ($q) => $q->where('source', SpeedLimit::SOURCE_MANUAL))
+                ->when(!$autoOn, fn ($q) => $q->whereIn('source', SpeedLimit::DIRECT_SOURCES))
                 ->get(['user_id', 'speed_limit']);
             $map = [];
             foreach ($rows as $row) {
@@ -438,7 +438,8 @@ class SpeedLimitService
         if (!$settings['notice_enable'] || $user->speed_exempt) {
             return ['active' => false];
         }
-        $rows = SpeedLimit::active()->where('user_id', $user->id)->get();
+        // 多处同时使用的限速有单独的提示（ShareGuardService::userNotice），这里不重复
+        $rows = SpeedLimit::active()->where('user_id', $user->id)->where('source', '!=', SpeedLimit::SOURCE_SHARE)->get();
         if (!$settings['auto_enable']) {
             $rows = $rows->where('source', SpeedLimit::SOURCE_MANUAL);
         }

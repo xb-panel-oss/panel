@@ -5,7 +5,7 @@ import { Badge, Button, Field, Input, Segmented, Textarea, type Tone } from '../
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 
-export type SpeedSource = 'manual' | 'burst' | 'usage';
+export type SpeedSource = 'manual' | 'burst' | 'usage' | 'share';
 
 export interface SpeedRecord {
   id: number;
@@ -29,6 +29,7 @@ export const SOURCE_LABEL: Record<SpeedSource, { label: string; tone: Tone }> = 
   manual: { label: '手动限速', tone: 'accent' },
   burst: { label: '突发高流量', tone: 'warning' },
   usage: { label: '周期用量', tone: 'info' },
+  share: { label: '多处同时使用', tone: 'danger' },
 };
 
 export const END_REASON: Record<string, string> = {

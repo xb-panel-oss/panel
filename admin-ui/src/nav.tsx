@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Activity, UsersRound, Award, Banknote, DatabaseBackup, BellRing, BookOpen, Boxes, CalendarCheck, ChartColumnBig, ChartSpline, CreditCard, Dices, FileText, Gauge, Gift, HandCoins, HardDrive, Inbox, LayoutDashboard, MailCheck, Megaphone, MonitorSmartphone, Network, Palette, Plug, Receipt, RotateCcw, Route, Server, Settings, Shield, ShieldAlert, ShieldCheck, Snowflake, Sparkles, Tags, Ticket, UserCog, Users, Wallet, Waypoints } from 'lucide-react';
+import { Activity, UsersRound, Award, Banknote, DatabaseBackup, BellRing, BookOpen, Boxes, CalendarCheck, ChartColumnBig, ChartSpline, CreditCard, Dices, FileText, Gauge, Gift, HandCoins, HardDrive, Inbox, LayoutDashboard, MailCheck, Megaphone, MonitorSmartphone, Network, Palette, Plug, Receipt, RotateCcw, Route, Server, Settings, Shield, Share2, ShieldAlert, ShieldCheck, Snowflake, Sparkles, Tags, Ticket, UserCog, Users, Wallet, Waypoints } from 'lucide-react';
 import { getSettings } from './lib/api';
 import { canAccessPath, type AdminPerm } from './lib/permissions';
 
@@ -57,6 +57,7 @@ function allNav(): NavGroup[] {
         { label: '余额流水', icon: <Wallet size={18} />, to: '/balance-logs' },
         { label: '流量重置记录', icon: <RotateCcw size={18} />, to: '/traffic-reset-logs' },
         { label: '异常用户', icon: <ShieldAlert size={18} />, to: '/risk' },
+        { label: '防共享', icon: <Share2 size={18} />, to: '/share-guard' },
       ],
     },
     {

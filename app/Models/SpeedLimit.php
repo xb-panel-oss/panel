@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *
  * @property int $id
  * @property int $user_id
- * @property string $source manual / burst / usage
+ * @property string $source manual / burst / usage / share
  * @property int|null $rule_id
  * @property int $speed_limit Mbps
  * @property string|null $reason
@@ -25,9 +25,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class SpeedLimit extends Model
 {
     public const SOURCE_MANUAL = 'manual';
+    public const SOURCE_SHARE = 'share';
+
+    /** 不受「自动降速总开关」和降速规则控制的来源 */
+    public const DIRECT_SOURCES = [self::SOURCE_MANUAL, self::SOURCE_SHARE];
 
     public const SOURCE_NAMES = [
         'manual' => '手动限速',
+        'share' => '多处同时使用',
         SpeedRule::TYPE_BURST => '突发高流量',
         SpeedRule::TYPE_USAGE => '周期用量',
     ];

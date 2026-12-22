@@ -12,6 +12,7 @@ import { canAccessPath, homePath, ruleForPath } from './lib/permissions';
 const DashboardPage = lazy(() => import('./pages/Dashboard'));
 const AnalyticsPage = lazy(() => import('./pages/analytics/AnalyticsPage'));
 const RiskPage = lazy(() => import('./pages/users/RiskPage'));
+const ShareGuardPage = lazy(() => import('./pages/users/ShareGuardPage'));
 const CommissionPage = lazy(() => import('./pages/finance/CommissionPage'));
 const ServerTrendPage = lazy(() => import('./pages/servers/ServerTrendPage'));
 const SpeedLimitPage = lazy(() => import('./pages/servers/SpeedLimitPage'));
@@ -117,6 +118,7 @@ const router = createHashRouter([
       { path: '/analytics', element: <AnalyticsPage /> },
       { path: '/users', element: <UsersPage /> },
       { path: '/risk', element: <RiskPage /> },
+      { path: '/share-guard', element: <ShareGuardPage /> },
       { path: '/capacity', element: <CapacityPage /> },
       { path: '/commission', element: <CommissionPage /> },
       { path: '/server-trend', element: <ServerTrendPage /> },

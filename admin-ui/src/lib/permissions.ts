@@ -19,6 +19,7 @@ const PATH_RULES: Array<[string, ModuleKey | 'super' | null]> = [
   ['/users', 'users'],
   ['/capacity', 'users'],
   ['/risk', 'users'],
+  ['/share-guard', 'users'],
   ['/traffic-reset-logs', 'users'],
   ['/orders', 'orders'],
   ['/tickets', 'tickets'],

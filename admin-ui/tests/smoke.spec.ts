@@ -379,6 +379,14 @@ async function mockApi(page: Page): Promise<Captured[] & { gets: Array<{ path: s
         return json({ data: schedulesMock });
       case '/user/batchUpdate':
         return json({ data: { matched: 2, updated: 2 } });
+      case '/risk/share/overview':
+        return json({ data: {
+          settings: { mode: 'observe', limit_enable: true, reset_enable: true, default_limit: 3, sustain_minutes: 15, cooldown_hours: 24, window_days: 30, limit_at: 2, limit_speed: 40, limit_hours: 24, reset_at: 3 },
+          live: [{ user_id: 7, email: 'alice@example.com', plan_name: '标准套餐', networks: 5, allowed: 3, ips: ['1.2.3.4', '5.6.7.8'], since: NOW - 300 }],
+          counts: { observe: 1, remind: 0, limit: 0, reset: 0 }, exempt_users: 2,
+        } });
+      case '/risk/share/events':
+        return json({ data: [{ id: 3, user_id: 8, email: 'bob@example.com', plan_name: null, banned: false, exempt: false, action: 'observe', networks: 4, allowed: 3, ips: ['1.2.3.4'], duration_minutes: 16, manual: false, ignored: false, created_at: NOW - 3600 }], total: 1 });
       case '/risk/shared':
         return json({ data: [{ id: 7, email: 'alice@example.com', plan_name: '标准套餐', banned: 0, device_limit: 2, threshold: 2, peak: 6, peak_date: '2026-12-14', peak_at: NOW - 3600, over_days: 5, ips: ['1.2.3.4', '5.6.7.8', '9.9.9.9', '10.0.0.1', '36.112.3.4', '120.1.1.1'], subnets: 6, online_count: 4 }] });
       case '/risk/traffic':
@@ -1313,6 +1321,32 @@ test('用户批量操作：延长到期、更换套餐的请求格式', async ({
   await page.getByRole('textbox').last().fill('全部用户');
   await page.getByRole('button', { name: '确认执行' }).click();
   await expect.poll(() => captured.filter((c) => c.path === '/user/batchUpdate').at(-1)?.body).toEqual({ scope: 'all', action: 'set_plan', plan_id: 1 });
+  expect(errors).toEqual([]);
+});
+
+test('防共享：开启自动处理要确认，保存提交数字，手动限速和标记误判 @mobile', async ({ page }) => {
+  const errors = collectErrors(page);
+  const captured = await mockApi(page);
+  await login(page);
+  await page.goto('/assets/admin-next/#/share-guard');
+  await expect(page.getByRole('heading', { name: '防共享' })).toBeVisible();
+  await expect(page.getByText('alice@example.com')).toBeVisible();
+
+  await page.getByRole('radio', { name: '自动处理' }).click();
+  await page.getByRole('button', { name: '保存设置' }).click();
+  await page.getByRole('button', { name: '开启', exact: true }).click();
+  await expect.poll(() => captured.find((c) => c.path === '/risk/share/settings')?.body).toMatchObject({ mode: 'enforce', limit_at: 2, limit_speed: 40, reset_at: 3 });
+
+  await page.getByRole('radio', { name: '处理记录' }).click();
+  await page.getByRole('button', { name: '更多操作' }).first().click();
+  await page.getByRole('menuitem', { name: '限速' }).click();
+  await page.getByRole('button', { name: '限速', exact: true }).last().click();
+  await expect.poll(() => captured.find((c) => c.path === '/risk/share/handle')?.body).toEqual({ id: 3, action: 'limit' });
+
+  await page.getByRole('button', { name: '更多操作' }).first().click();
+  await page.getByRole('menuitem', { name: '标记为误判' }).click();
+  await page.getByRole('button', { name: '确定', exact: true }).click();
+  await expect.poll(() => captured.find((c) => c.path === '/risk/share/ignore')?.body).toEqual({ id: 3, exempt: false });
   expect(errors).toEqual([]);
 });
 
