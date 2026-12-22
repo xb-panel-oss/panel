@@ -11,17 +11,19 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
- * 节日活动（如圣诞+元旦「冬日福利季」）：一个有专属页面和氛围（下雪、节日音乐）的大活动，
+ * 节日活动（如圣诞+元旦「冬日福利季」、农历新年）：一个有专属页面和氛围（下雪、节日音乐）的大活动，
  * 把已有的优惠码、签到、抽奖、充值赠送、Telegram 引流串在一起展示。
  *
  * 优惠都来自已有模块，这里只存「展示和编排」的配置（v2_settings.campaign_config，JSON），另外：
- *  - 完成 Telegram 绑定 + 关注频道，一次性送翻牌次数（抽奖 source=telegram，ref_id=用户 ID）
+ *  - 完成 Telegram 绑定 + 关注频道，一次性送翻牌次数（来源见 telegramSource，ref_id=用户 ID）
  *  - 活动期内下单送的抽奖次数按订单周期给（覆盖抽奖设置里固定的「下单送 N 次」）
  */
 class CampaignService
 {
     public const SETTING = 'campaign_config';
     public const MAX_FLASHES = 6;
+    /** 页面主题：winter 冬日雪夜（圣诞+元旦），spring 新春（农历新年） */
+    public const THEMES = ['winter', 'spring'];
     /** 频道关注状态查询结果缓存，避免用户反复点按钮刷 Telegram 接口 */
     private const MEMBER_CACHE_TTL = 60;
 
@@ -45,6 +47,7 @@ class CampaignService
     {
         return [
             'enable' => false,
+            'theme' => 'winter',
             'title' => '星屿冬日福利季',
             'subtitle' => '圣诞与新年，一起过',
             'start_at' => 0,
@@ -112,6 +115,7 @@ class CampaignService
             $musicUrl = '';
         }
         return [
+            'theme' => in_array($in['theme'] ?? '', self::THEMES, true) ? $in['theme'] : $d['theme'],
             'enable' => (bool) ($in['enable'] ?? $d['enable']),
             'title' => $str($in['title'] ?? '', 32) ?: $d['title'],
             'subtitle' => $str($in['subtitle'] ?? $d['subtitle'], 64),
@@ -251,8 +255,14 @@ class CampaignService
         $music = $c['music'] && (!$c['music_start_at'] || $c['music_start_at'] <= $now) && (!$c['music_end_at'] || $c['music_end_at'] > $now);
         $lotteryRunning = LotteryService::running($now);
 
+        // 新春主题没有内置曲子，没填音频链接就不显示音乐按钮
+        if ($c['theme'] === 'spring' && $c['music_url'] === '') {
+            $music = false;
+        }
+
         return [
             'enable' => true,
+            'theme' => $c['theme'],
             'title' => $c['title'],
             'subtitle' => $c['subtitle'],
             'start_at' => $c['start_at'],
@@ -268,8 +278,37 @@ class CampaignService
             'telegram' => $this->telegramStatus($user, $c, $lotteryRunning),
             'order_chances' => $lotteryRunning ? $this->orderChanceList($c) : [],
             // 版本号：后台改配置后弹窗重新弹一次
-            'version' => substr(md5((string) json_encode($c)), 0, 8),
+            'version' => self::version($c),
         ];
+    }
+
+    /** 冬日主题不把 theme 算进去：升级后正在进行的冬日活动版本号不变，不会给所有人再弹一次 */
+    private static function version(array $c): string
+    {
+        if ($c['theme'] === 'winter') {
+            unset($c['theme']);
+        }
+        return substr(md5((string) json_encode($c)), 0, 8);
+    }
+
+    /**
+     * Telegram 任务的发放来源，按「主题 + 年份」区分，每次活动每人可领一次。
+     * 2026 冬日活动沿用最早的 telegram，已经领过的人不会重复领。
+     *
+     * @param array<string, mixed> $c
+     */
+    public static function telegramSource(array $c): string
+    {
+        // 冬日活动跨年：按开始时间所在年份算（北京时间）
+        $year = gmdate('Y', (int) $c['start_at'] + 8 * 3600);
+        return $c['theme'] === 'winter' && $year <= '2026' ? 'telegram' : 'tg_' . $c['theme'] . '_' . $year;
+    }
+
+    /** @param array<string, mixed> $c */
+    private static function telegramRewarded(User $user, array $c): bool
+    {
+        return LotteryChance::query()->where('user_id', $user->id)
+            ->where('source', self::telegramSource($c))->where('ref_id', $user->id)->exists();
     }
 
     /** @return array<int, array{period: string, label: string, chances: int}> */
@@ -301,13 +340,12 @@ class CampaignService
             'keyword' => $promo->keyword(),
             'claimed' => $claim !== null,
             'reward_chances' => $chances,
-            'rewarded' => $chances > 0 && LotteryChance::query()
-                ->where('user_id', $user->id)->where('source', 'telegram')->where('ref_id', $user->id)->exists(),
+            'rewarded' => $chances > 0 && self::telegramRewarded($user, $c),
         ];
     }
 
     /**
-     * 领「绑定 Telegram + 关注频道」的翻牌次数（每人一次）。
+     * 领「绑定 Telegram + 关注频道」的翻牌次数（每次活动每人一次）。
      *
      * @return array{chances: int}
      */
@@ -324,8 +362,7 @@ class CampaignService
         if (empty($user->telegram_id)) {
             throw new ApiException('请先绑定 Telegram 账号');
         }
-        $already = LotteryChance::query()->where('user_id', $user->id)->where('source', 'telegram')->where('ref_id', $user->id)->exists();
-        if ($already) {
+        if (self::telegramRewarded($user, $c)) {
             throw new ApiException('已经领过了');
         }
         $promo = TelegramCouponService::fromPlugin();
@@ -339,7 +376,7 @@ class CampaignService
                 throw new ApiException('还没有关注频道，关注后再来领取');
             }
         }
-        $granted = LotteryService::grantChanceAmount((int) $user->id, 'telegram', (int) $user->id, (int) $c['tg_chances']);
+        $granted = LotteryService::grantChanceAmount((int) $user->id, self::telegramSource($c), (int) $user->id, (int) $c['tg_chances']);
         if ($granted <= 0) {
             throw new ApiException('已经领过了');
         }

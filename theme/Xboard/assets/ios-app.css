@@ -3079,7 +3079,27 @@ html.dark .sl-tgp-text code, html.dark .sl-tgp-btn.is-ghost, html.dark .sl-tgp-n
   --cp-bg: #0b0f17; --cp-surface: #121826; --cp-surface-2: #182033; --cp-line: rgba(255, 255, 255, 0.08);
   --cp-text: #eef1f6; --cp-sub: #8a93a6; --cp-red: #e5484d; --cp-green: #46a77f; --cp-chip: rgba(255, 255, 255, 0.07);
   --cp-moon-cut: #16203a; --cp-pine: #090e19;
+  --cp-hero-bg: radial-gradient(120% 90% at 80% 0%, #1b2740 0%, #0e1524 62%);
 }
+/* 新春 · 灯夜：暖黑底、朱红灯笼，不用金色 */
+.sl-cp.is-spring, .sl-cp-home.is-spring, .sl-cp-pop.is-spring .sl-cp-hero {
+  --cp-bg: #130c0d; --cp-surface: #1e1415; --cp-line: rgba(255, 232, 220, 0.09); --cp-line-2: rgba(255, 232, 220, 0.28);
+  --cp-text: #f7f0ea; --cp-sub: #ab9891; --cp-red: #ee5a4b; --cp-chip: rgba(255, 232, 220, 0.08);
+  --cp-lantern: #d9402f; --cp-cap: #6e2a22; --cp-roof: #120a0b; --cp-roof-far: #24110f; --cp-wool: #ffe0c2;
+  --cp-hero-bg: radial-gradient(110% 100% at 82% 6%, #4a1a19 0%, #2a1213 46%, #190e0f 100%);
+}
+.sl-cp.is-spring .sl-cp-btn:not(.is-ghost) { background: #f7f0ea; color: #2a1213; }
+.sl-cp-lan { animation: sl-cp-sway 5.6s ease-in-out infinite alternate; }
+@keyframes sl-cp-sway { from { transform: rotate(-2.2deg); } to { transform: rotate(2.2deg); } }
+/* 羊灯的光轻轻明暗 */
+.sl-cp-sheep { animation: sl-cp-lit 4.2s ease-in-out infinite alternate; }
+@keyframes sl-cp-lit { from { opacity: 0.86; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sl-cp-lan, .sl-cp-sheep { animation: none; } }
+/* 新春活动期间「翻牌」换成红包：封口弧线 + 圆形封签 */
+.sl-fc-deck.is-packet .sl-fc-back { overflow: hidden; border-radius: 14px; background: linear-gradient(180deg, #d8412f, #c5352a); box-shadow: 0 8px 20px rgba(150, 35, 25, 0.26); }
+.sl-fc-deck.is-packet .sl-fc-back::before { inset: auto; left: -20%; top: -58%; width: 140%; height: 100%; border-radius: 50%; background: #e14d3a; box-shadow: 0 1px 0 rgba(255, 220, 200, 0.28), 0 6px 14px rgba(110, 20, 14, 0.22); }
+.sl-fc-deck.is-packet .sl-fc-mark { position: absolute; left: 50%; top: 42%; display: grid; place-items: center; width: 42px; height: 42px; margin: -21px 0 0 -21px; border-radius: 50%; font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif; font-size: 21px; font-weight: 700; color: #c5352a; background: #fbeee2; box-shadow: 0 2px 8px rgba(90, 14, 10, 0.26); }
+.sl-fc-deck.is-packet .sl-fc-mark svg { width: 28px; height: 28px; }
 .sl-cp { margin: -4px 0 8px; padding: 4px 14px 22px; border-radius: 26px; background: var(--cp-bg); color: var(--cp-text); }
 @media (max-width: 900px) { .sl-cp { margin: -8px -16px 0; border-radius: 0; padding: 4px 16px 28px; min-height: calc(100vh - 60px); } }
 @media (min-width: 901px) { .sl-cp { padding: 16px 20px 28px; } }
@@ -3097,9 +3117,11 @@ html.dark .sl-tgp-text code, html.dark .sl-tgp-btn.is-ghost, html.dark .sl-tgp-n
   .sl-cp-cd { left: 28px; bottom: 22px; }
   /* 场景图按 390 宽设计，铺满整条横幅会被放大裁切（月亮被切掉、树太大），电脑端按原比例只放在右侧 */
   .sl-cp-hero .sl-cp-scene { left: auto; width: 440px; max-width: 60%; }
+  /* 灯笼挂在顶边上，按头图高度等比缩放才不会裁掉吊绳 */
+  .sl-cp.is-spring > .sl-cp-hero .sl-cp-scene { width: 380px; }
 }
 .sl-cp-scene { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.sl-cp-hero { position: relative; overflow: hidden; min-height: 236px; padding: 22px 20px 72px; border-radius: 22px; color: var(--cp-text); background: radial-gradient(120% 90% at 80% 0%, #1b2740 0%, #0e1524 62%); box-shadow: inset 0 0 0 1px var(--cp-line); }
+.sl-cp-hero { position: relative; overflow: hidden; min-height: 236px; padding: 22px 20px 72px; border-radius: 22px; color: var(--cp-text); background: var(--cp-hero-bg); box-shadow: inset 0 0 0 1px var(--cp-line); }
 .sl-cp-hero-body { position: relative; z-index: 1; }
 .sl-cp-eyebrow { display: block; font-size: 11.5px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--cp-sub); }
 .sl-cp-hero h2 { margin: 8px 0 0; font-size: 30px; font-weight: 700; letter-spacing: 0.02em; line-height: 1.2; }
@@ -3197,7 +3219,7 @@ html.dark .sl-tgp-text code, html.dark .sl-tgp-btn.is-ghost, html.dark .sl-tgp-n
   .sl-cp-chips button:hover { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22); }
 }
 /* 首页横幅 */
-.sl-cp-home { position: relative; overflow: hidden; display: flex; align-items: center; margin-bottom: 12px; padding: 16px 18px; min-height: 132px; border-radius: 20px; color: var(--cp-text); background: radial-gradient(120% 100% at 85% 0%, #1b2740 0%, #0e1524 65%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 10px 26px rgba(9, 14, 25, 0.18); cursor: pointer; }
+.sl-cp-home { position: relative; overflow: hidden; display: flex; align-items: center; margin-bottom: 12px; padding: 16px 18px; min-height: 132px; border-radius: 20px; color: var(--cp-text); background: var(--cp-hero-bg); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 10px 26px rgba(9, 14, 25, 0.18); cursor: pointer; }
 .sl-cp-home-body { position: relative; z-index: 1; flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .sl-cp-home-body > b { margin-top: 4px; font-size: 19px; font-weight: 700; }
 .sl-cp-home-sub { margin-top: 2px; font-size: 12.5px; color: var(--cp-sub); }

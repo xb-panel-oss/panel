@@ -80,6 +80,7 @@
     sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>',
     tgPlane: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M9.04 15.47l-.37 5.2c.53 0 .76-.23 1.04-.5l2.5-2.39 5.18 3.79c.95.53 1.62.25 1.88-.88l3.4-15.94c.3-1.4-.5-1.95-1.43-1.6L1.24 10.9c-1.36.53-1.34 1.3-.23 1.64l5.12 1.6 11.9-7.5c.56-.37 1.07-.17.65.2z"/></svg>',
     snow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/><path d="M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5M3.6 10.4l3.4-.9-.9-3.4M20.4 13.6l-3.4.9.9 3.4M6.1 17.9l.9-3.4-3.4-.9M17.9 6.1l-.9 3.4 3.4.9"/></svg>',
+    blossom: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="6.6" r="3.6"/><circle cx="17.1" cy="10.3" r="3.6"/><circle cx="15.2" cy="16.4" r="3.6"/><circle cx="8.8" cy="16.4" r="3.6"/><circle cx="6.9" cy="10.3" r="3.6"/></svg>',
     music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>'
   };
 
@@ -5276,7 +5277,7 @@
             '<div class="sl-lt-status' + (canDraw ? '' : ' is-off') + '">' + esc(pill) + '</div></div>' +
           '</div>' +
           '<div class="sl-lt-seg" role="tablist" aria-label="抽奖玩法">' +
-            '<button type="button" role="tab" data-lt-mode="flip" aria-selected="' + (mode === 'flip') + '">翻牌</button>' +
+            '<button type="button" role="tab" data-lt-mode="flip" aria-selected="' + (mode === 'flip') + '">' + lotteryFlipWords().tab + '</button>' +
             '<button type="button" role="tab" data-lt-mode="grid" aria-selected="' + (mode === 'grid') + '">九宫格</button>' +
           '</div>' +
           renderLotteryTicker(l) +
@@ -5333,6 +5334,16 @@
   }
 
   // 牌面（翻开后那一面）
+  // 新春活动期间翻牌换成「拆红包」：只换外观和文案，次数、奖池、概率都不变
+  var CP_SHEEP_SEAL = '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M19.5 10c3-5.5 10-3.5 10 3 0 6-7 7.5-8 3-.5-2.6 2.7-3.6 3.7-1.7M12.5 10c-3-5.5-10-3.5-10 3 0 6 7 7.5 8 3 .5-2.6-2.7-3.6-3.7-1.7"/>' +
+    '<path d="M12.5 10c1.5-2 5.5-2 7 0M12.3 17.5c0 5.5 1.5 9.5 3.7 9.5s3.7-4 3.7-9.5"/><path d="M14.5 23.6l1.5 1 1.5-1"/>' +
+    '<path d="M13.8 16v.1M18.2 16v.1" stroke-width="2.8"/></svg>';
+  function lotteryFlipWords() {
+    return cpSpring()
+      ? { tab: '拆红包', idle: '拿出三个红包，选一个拆开', open: '其余两个也拆开给你看看', start: '拿红包', again: '再拆一个', busy: '挑红包中…', pick: '凭感觉，选一个', pickBtn: '选一个红包拆开', item: '个红包', mark: cpZodiac().animal === '羊' ? CP_SHEEP_SEAL : '福', use: '去拆红包', unit: '拆红包', rule: '拆红包时另外两个红包' }
+      : { tab: '翻牌', idle: '洗牌后选一张翻开', open: '其余两张也给你翻开看看', start: '洗牌开抽', again: '再翻一次', busy: '洗牌中…', pick: '凭感觉，选一张', pickBtn: '选一张牌翻开', item: '张牌', mark: '?', use: '去翻牌', unit: '翻牌', rule: '翻牌时另外两张牌' };
+  }
   function lotteryFaceHtml(p) {
     var ty = p ? p.type : 'none';
     return '<i aria-hidden="true">' + (LOTTERY_ICONS[ty] || LOTTERY_ICONS.none) + '</i>' +
@@ -5342,6 +5353,7 @@
   /* ---- 翻牌 ---- */
   function renderLotteryDeck(l) {
     var revealed = lotteryFx.phase === 'revealed' && lotteryFx.rec;
+    var w = lotteryFlipWords();
     var faces = [null, null, null];
     if (revealed) {
       var o = (lotteryFx.others || []).slice();
@@ -5353,20 +5365,21 @@
       if (revealed) {
         cls += ' is-flipped' + (i === lotteryFx.picked ? ' is-win r-' + (lotteryRarity(faces[i]) || 'none') : ' is-dim');
       }
-      cards += '<button type="button" class="' + cls + '" data-card="' + i + '" aria-label="第 ' + (i + 1) + ' 张牌"' + (revealed ? ' disabled' : '') + '>' +
+      cards += '<button type="button" class="' + cls + '" data-card="' + i + '" aria-label="第 ' + (i + 1) + ' ' + w.item + '"' + (revealed ? ' disabled' : '') + '>' +
         '<span class="sl-fc-in">' +
-          '<span class="sl-fc-back" aria-hidden="true"><span class="sl-fc-mark">?</span></span>' +
+          '<span class="sl-fc-back" aria-hidden="true"><span class="sl-fc-mark">' + w.mark + '</span></span>' +
           '<span class="sl-fc-front">' + (revealed ? lotteryFaceHtml(faces[i]) : '') + '</span>' +
         '</span></button>';
     }
-    var hint = revealed ? '其余两张也给你翻开看看' : (lotteryCanDraw(l) ? '洗牌后选一张翻开' : '');
-    return '<div class="sl-fc-deck' + (revealed ? ' is-revealed' : '') + (lotteryCanDraw(l) || revealed ? '' : ' is-off') + '" id="sl-fc-deck">' + cards + '</div>' +
+    var hint = revealed ? w.open : (lotteryCanDraw(l) ? w.idle : '');
+    return '<div class="sl-fc-deck' + (cpSpring() ? ' is-packet' : '') + (revealed ? ' is-revealed' : '') + (lotteryCanDraw(l) || revealed ? '' : ' is-off') + '" id="sl-fc-deck">' + cards + '</div>' +
       '<div class="sl-fc-hint" id="sl-fc-hint">' + esc(hint) + '</div>';
   }
   function renderLotteryFlipBtn(l) {
     var left = l.chance ? l.chance.left : 0;
     var can = lotteryCanDraw(l);
-    var text = l.reason ? l.reason : !can ? '今天的机会用完了' : lotteryFx.phase === 'revealed' ? '再翻一次（剩 ' + left + ' 次）' : '洗牌开抽（剩 ' + left + ' 次）';
+    var w = lotteryFlipWords();
+    var text = l.reason ? l.reason : !can ? '今天的机会用完了' : lotteryFx.phase === 'revealed' ? w.again + '（剩 ' + left + ' 次）' : w.start + '（剩 ' + left + ' 次）';
     return '<button type="button" class="sl-lt-btn' + (can ? '' : ' is-off') + '" data-action="lottery-shuffle"' + (can ? '' : ' aria-disabled="true"') + '>' + esc(text) + '</button>';
   }
 
@@ -5386,15 +5399,15 @@
     if (!deck) return;
     lotteryBusy = true;
     var btn = document.querySelector('[data-action="lottery-shuffle"]');
-    if (btn) { btn.classList.add('is-busy'); btn.textContent = '洗牌中…'; }
+    if (btn) { btn.classList.add('is-busy'); btn.textContent = lotteryFlipWords().busy; }
     var done = function () {
       lotteryBusy = false;
       lotteryFx.phase = 'pick';
       deck.classList.remove('is-shuffling');
       deck.classList.add('is-pick');
       var hint = document.getElementById('sl-fc-hint');
-      if (hint) hint.textContent = '凭感觉，选一张';
-      if (btn) { btn.classList.remove('is-busy'); btn.classList.add('is-off'); btn.textContent = '选一张牌翻开'; }
+      if (hint) hint.textContent = lotteryFlipWords().pick;
+      if (btn) { btn.classList.remove('is-busy'); btn.classList.add('is-off'); btn.textContent = lotteryFlipWords().pickBtn; }
     };
     if (lotteryReduce()) { done(); return; }
     deck.classList.remove('is-pick');
@@ -5649,13 +5662,13 @@
     (l.prizes || []).forEach(function (p) { types[p.type] = true; });
     var items = [];
     if (l.free_per_day) items.push('每天免费抽 ' + esc(l.free_per_day) + ' 次' + (l.daily_max ? '，每天最多抽 ' + esc(l.daily_max) + ' 次' : '') + '；免费次数当天有效。');
-    items.push('翻牌和九宫格共用抽奖次数和奖池，中奖概率完全一样，结果都由服务器决定。');
+    items.push(lotteryFlipWords().tab + '和九宫格共用抽奖次数和奖池，中奖概率完全一样，结果都由服务器决定。');
     items.push('稀有度按中奖概率划分：概率 20% 及以上为普通，5% 及以上为稀有，1% 及以上为史诗，低于 1% 为传说。');
     if (types.traffic) items.push('<strong>流量奖品用来抵扣本期已用流量，不会增加套餐流量上限</strong>；已用不足时只抵扣到 0。');
     if (types.days) items.push('会员天数奖品直接延长当前套餐的到期时间。');
     if (types.balance) items.push('余额奖品直接到账，可用于购买或续费。');
     if (types.coupon) items.push('优惠券奖品会生成一个只能用 1 次的专属优惠码，见下方记录。');
-    items.push('奖品库存抽完后会变成「谢谢参与」。翻牌时另外两张牌只用来展示奖池里还有什么。');
+    items.push('奖品库存抽完后会变成「谢谢参与」。' + lotteryFlipWords().rule + '只用来展示奖池里还有什么。');
     return '<div><div class="sl-lt-sec">活动规则</div><ul class="sl-lt-rules">' +
       items.map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul></div>';
   }
@@ -6260,7 +6273,7 @@
     }, 700);
   }
 
-  /* -------------------- 节日活动（冬日福利季）：专属页 #/campaign、首页横幅、打开时弹窗、下雪、圣诞音乐 -------------------- */
+  /* -------------------- 节日活动（冬日雪夜 / 新春灯夜两个主题，后台选）：专属页 #/campaign、首页横幅、打开时弹窗、下雪、圣诞音乐 -------------------- */
   function loadCampaign() {
     return api('user/campaign/fetch').then(function (r) {
       var d = r.data || null;
@@ -6269,6 +6282,19 @@
     }).catch(function () { state.campaign = null; });
   }
   function campaignOn() { return !!(state.campaign && state.campaign.enable); }
+  function cpSpring() { return campaignOn() && state.campaign.theme === 'spring'; }
+  function cpCls() { return cpSpring() ? ' is-spring' : ''; }
+  // 农历年的干支和生肖：活动跨年，按结束时间所在的年份算（2027 → 丁未羊年）
+  function cpZodiac() {
+    var y = new Date(((state.campaign && state.campaign.end_at) || Date.now() / 1000) * 1000).getFullYear() - 4;
+    var animal = '鼠牛虎兔龙蛇马羊猴鸡狗猪'.charAt(y % 12);
+    return { animal: animal, text: '甲乙丙丁戊己庚辛壬癸'.charAt(y % 10) + '子丑寅卯辰巳午未申酉戌亥'.charAt(y % 12) + animal + '年' };
+  }
+  function cpWords() {
+    return cpSpring()
+      ? { eyebrow: cpZodiac().text, music: '新春音乐', fx: '烟花花瓣', fxOn: '烟花花瓣', pop: '来点新春音乐' }
+      : { eyebrow: 'Winter', music: '圣诞音乐', fx: '下雪', fxOn: '下雪中', pop: '来点圣诞音乐' };
+  }
   function campaignNow() {
     var off = state.campaign && state.campaign.clockOffset ? state.campaign.clockOffset : 0;
     return Math.floor(Date.now() / 1000) + off;
@@ -6321,6 +6347,7 @@
 
   // 雪夜插画：星点 + 月亮 + 松林剪影（固定种子，每次渲染一样）
   function cpSceneSvg(h) {
+    if (cpSpring()) return cpSpringSceneSvg(h);
     var seed = 7;
     function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
     var dots = '';
@@ -6342,17 +6369,86 @@
     '</svg>';
   }
 
+  // 羊灯：朝左站，(x, y) 是脚底中点，w 是身宽。蓬松的身子像点着的灯，所以整只带暖光
+  function cpSheepSvg(x, y, w, delay) {
+    var k = (w / 100).toFixed(3);
+    var wool = [[34, 40, 17], [50, 30, 18], [68, 32, 17], [80, 44, 15], [70, 56, 16], [50, 58, 17], [34, 54, 14], [57, 44, 22]].map(function (c) {
+      return '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="' + c[2] + '"/>';
+    }).join('');
+    return '<g transform="translate(' + (x - w / 2).toFixed(1) + ' ' + (y - w * 0.88).toFixed(1) + ') scale(' + k + ')">' +
+      '<circle cx="54" cy="44" r="78" fill="url(#slCpGlow)"/>' +
+      '<g class="sl-cp-sheep" style="animation-delay:' + delay + 's">' +
+        '<g stroke="#c9795c" stroke-width="6.5" stroke-linecap="round"><path d="M40 66V85M52 68V85M66 68V85M78 62V85"/></g>' +
+        '<g fill="var(--cp-wool)">' + wool + '</g>' +
+        '<ellipse cx="58" cy="46" rx="26" ry="20" fill="url(#slCpLit)"/>' +
+        '<path d="M52 36c-7 0-9 8-3 9 4 .5 6-4 3-6M74 50c-7 0-9 8-3 9 4 .5 6-4 3-6" fill="none" stroke="#c9745a" stroke-opacity=".5" stroke-width="2.4" stroke-linecap="round"/>' +
+        // 头、耳朵、弯角、眼睛
+        '<path d="M32 22C22 20 12 27 8 38c-3 8 2 14 9 14 10 0 19-8 21-18 1-6-1-11-6-12z" fill="#f0b48f"/>' +
+        '<path d="M31 23c-3-10 12-15 19-6 6 8 0 19-9 18-7-1-8-10-2-11 4-.5 5 4 2 5" fill="none" stroke="#b8402e" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<circle cx="20" cy="35" r="2.8" fill="#4a1a14"/>' +
+      '</g></g>';
+  }
+
+  // 灯夜插画：星点 + 三盏灯笼（轻轻摇）+ 飞檐剪影和亮着的窗。除夕、初一没有月亮，所以不画
+  function cpSpringSceneSvg(h) {
+    var seed = 11;
+    function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
+    function f(n) { return n.toFixed(1); }
+    var dots = '';
+    for (var i = 0; i < 30; i++) {
+      dots += '<circle cx="' + f(rnd() * 390) + '" cy="' + f(rnd() * (h - 70)) + '" r="' + f(0.5 + rnd() * 0.9) + '" opacity="' + (0.15 + rnd() * 0.4).toFixed(2) + '"/>';
+    }
+    function lantern(x, len, r, delay) {
+      var cy = len + r * 0.86, rib = '';
+      [0.34, 0.7].forEach(function (k) {
+        rib += '<ellipse cx="' + x + '" cy="' + f(cy) + '" rx="' + f(r * k) + '" ry="' + f(r * 0.84) + '"/>';
+      });
+      return '<circle cx="' + x + '" cy="' + f(cy) + '" r="' + f(r * 2.5) + '" fill="url(#slCpGlow)"/>' +
+        '<g class="sl-cp-lan" style="transform-origin:' + x + 'px 0;animation-delay:' + delay + 's">' +
+        '<path d="M' + x + ' 0V' + len + '" stroke="var(--cp-line-2)" stroke-width="1"/>' +
+        '<ellipse cx="' + x + '" cy="' + f(cy) + '" rx="' + r + '" ry="' + f(r * 0.84) + '" fill="var(--cp-lantern)"/>' +
+        '<ellipse cx="' + x + '" cy="' + f(cy + r * 0.1) + '" rx="' + f(r * 0.62) + '" ry="' + f(r * 0.56) + '" fill="url(#slCpLit)"/>' +
+        '<g fill="none" stroke="#7d1f1b" stroke-opacity=".45" stroke-width=".9">' + rib + '<path d="M' + x + ' ' + f(cy - r * 0.84) + 'v' + f(r * 1.68) + '"/></g>' +
+        '<rect x="' + f(x - r * 0.36) + '" y="' + f(len - 1.5) + '" width="' + f(r * 0.72) + '" height="3.4" rx="1" fill="var(--cp-cap)"/>' +
+        '<rect x="' + f(x - r * 0.36) + '" y="' + f(cy + r * 0.84 - 1.8) + '" width="' + f(r * 0.72) + '" height="3.4" rx="1" fill="var(--cp-cap)"/>' +
+        '<path d="M' + x + ' ' + f(cy + r * 0.84 + 1.6) + 'v' + f(r * 0.8) + 'M' + f(x - 2.4) + ' ' + f(cy + r * 0.84 + 1.6) + 'v' + f(r * 0.6) + 'M' + f(x + 2.4) + ' ' + f(cy + r * 0.84 + 1.6) + 'v' + f(r * 0.6) + '" stroke="var(--cp-lantern)" stroke-width="1"/>' +
+      '</g>';
+    }
+    // 飞檐：中间平、两头往上翘；下面是墙，w 是屋檐宽
+    function house(x, y, w, lit) {
+      var a = w / 2, top = y - w * 0.2;
+      var out = '<path d="M' + f(x - a) + ' ' + f(y - 7) + 'Q' + f(x - a * 0.78) + ' ' + f(y - 2) + ' ' + f(x - a * 0.52) + ' ' + f(top) +
+        'H' + f(x + a * 0.52) + 'Q' + f(x + a * 0.78) + ' ' + f(y - 2) + ' ' + f(x + a) + ' ' + f(y - 7) +
+        'Q' + f(x + a * 0.86) + ' ' + f(y + 3) + ' ' + f(x + a * 0.7) + ' ' + f(y + 3) + 'H' + f(x - a * 0.7) + 'Q' + f(x - a * 0.86) + ' ' + f(y + 3) + ' ' + f(x - a) + ' ' + f(y - 7) + 'Z"/>' +
+        '<rect x="' + f(x - a * 0.62) + '" y="' + f(y + 2) + '" width="' + f(a * 1.24) + '" height="' + f(h - y) + '"/>';
+      lit.forEach(function (k) {
+        out += '<rect x="' + f(x + k * a - 3.5) + '" y="' + f(y + 11) + '" width="7" height="9" rx="1" fill="#f3b27a" opacity=".62"/>';
+      });
+      return out;
+    }
+    return '<svg class="sl-cp-scene" viewBox="0 0 390 ' + h + '" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">' +
+      '<defs><radialGradient id="slCpGlow"><stop offset="0" stop-color="#ff7a5c" stop-opacity=".3"/><stop offset="1" stop-color="#ff7a5c" stop-opacity="0"/></radialGradient>' +
+      '<radialGradient id="slCpLit"><stop offset="0" stop-color="#ffd2a6" stop-opacity=".85"/><stop offset="1" stop-color="#ffd2a6" stop-opacity="0"/></radialGradient></defs>' +
+      '<g fill="#fff">' + dots + '</g>' +
+      '<g fill="var(--cp-roof-far)">' + house(214, h - 20, 84, []) + house(352, h - 44, 96, []) + '</g>' +
+      '<g fill="var(--cp-roof)">' + house(280, h - 32, 104, [-0.3, 0.3]) + house(374, h - 22, 82, [-0.2]) + '</g>' +
+      // 羊年：屋脊上站一大一小、远处再站一只，凑成「三羊开泰」；首页横幅矮，远处那只会撞上箭头，不画
+      (cpZodiac().animal === '羊' ? (h > 160 ? cpSheepSvg(357, h - 62, 26, -2.4) : '') + cpSheepSvg(272, h - 52, 42, 0) + cpSheepSvg(302, h - 52, 21, -1.2) : '') +
+      lantern(352, Math.round(h * 0.16), 17, 0) + lantern(306, Math.round(h * 0.07), 12, -1.6) + lantern(262, Math.round(h * 0.13), 9, -3) +
+    '</svg>';
+  }
+
   function cpMusicBtnHtml(extra) {
     var c = state.campaign;
     if (!c || !c.music || !c.music.enable) return '';
     var on = campaignMusic.playing;
     return '<button type="button" class="sl-cp-chip' + (on ? ' is-on' : '') + (extra || '') + '" data-action="cp-music" aria-pressed="' + on + '">' +
-      '<span class="sl-cp-eq" aria-hidden="true"><i></i><i></i><i></i></span>' + (on ? '音乐播放中' : '圣诞音乐') + '</button>';
+      '<span class="sl-cp-eq" aria-hidden="true"><i></i><i></i><i></i></span>' + (on ? '音乐播放中' : cpWords().music) + '</button>';
   }
   function cpSnowBtnHtml() {
     if (!state.campaign || !state.campaign.snow) return '';
     var on = snowWanted();
-    return '<button type="button" class="sl-cp-chip' + (on ? ' is-on' : '') + '" data-action="cp-snow" aria-pressed="' + on + '">' + ICONS.snow + (on ? '下雪中' : '下雪') + '</button>';
+    return '<button type="button" class="sl-cp-chip' + (on ? ' is-on' : '') + '" data-action="cp-snow" aria-pressed="' + on + '">' + (cpSpring() ? ICONS.blossom : ICONS.snow) + (on ? cpWords().fxOn : cpWords().fx) + '</button>';
   }
 
   // 首页：活动期间在活动区最上面放一张雪夜横幅
@@ -6362,7 +6458,7 @@
     var cd = campaignCountdown();
     var lead = c.main ? (c.main.periods.length ? c.main.periods.join('、') + ' ' : '') + c.main.discount : (c.subtitle || '');
     return (
-      '<div class="sl-cp-home" role="button" tabindex="0" data-nav="campaign" aria-label="' + esc(c.title) + '">' +
+      '<div class="sl-cp-home' + cpCls() + '" role="button" tabindex="0" data-nav="campaign" aria-label="' + esc(c.title) + '">' +
         cpSceneSvg(150) +
         '<div class="sl-cp-home-body">' +
           '<span class="sl-cp-eyebrow">' + esc(cpMd(c.start_at)) + ' — ' + esc(cpMd(c.end_at)) + '</span>' +
@@ -6421,9 +6517,9 @@
     var reward = '';
     if (t.reward_chances > 0) {
       reward = t.rewarded
-        ? '<div class="sl-cp-reward is-done">' + ICONS.check + '已领 ' + esc(t.reward_chances) + ' 次翻牌机会</div>'
+        ? '<div class="sl-cp-reward is-done">' + ICONS.check + '已领 ' + esc(t.reward_chances) + ' 次' + lotteryFlipWords().unit + '机会</div>'
         : '<button type="button" class="sl-cp-reward" data-action="cp-tg-reward"' + (t.bound ? '' : ' disabled') + '>' +
-            '<span>绑定并关注频道后，领 <b>' + esc(t.reward_chances) + '</b> 次翻牌机会</span><em>领取</em></button>';
+            '<span>绑定并关注频道后，领 <b>' + esc(t.reward_chances) + '</b> 次' + lotteryFlipWords().unit + '机会</span><em>领取</em></button>';
     }
     return (
       '<div class="sl-cp-sec"><span>Telegram 专属福利</span><span>已完成 ' + done + '/' + steps.length + '</span></div>' +
@@ -6461,7 +6557,7 @@
       '<span class="sl-cp-mini-k">' + esc(l.title || '幸运抽奖') + '</span>' +
       '<b class="sl-cp-mini-v">' + (l.reason ? '<small>' + esc(l.reason) + '</small>' : '剩余 ' + esc(left) + ' 次') + '</b>' +
       '<span class="sl-cp-mini-x">' + (oc.length ? '下单送：' + esc(oc.join('，')) : '签到、下单都送次数') + '</span>' +
-      '<button type="button" class="sl-cp-btn is-sm is-block' + (left > 0 ? '' : ' is-ghost') + '" data-nav="lottery">' + (left > 0 ? '去翻牌' : '看看奖品') + '</button>' +
+      '<button type="button" class="sl-cp-btn is-sm is-block' + (left > 0 ? '' : ' is-ghost') + '" data-nav="lottery">' + (left > 0 ? lotteryFlipWords().use : '看看奖品') + '</button>' +
     '</div>';
   }
   function cpRechargeCard() {
@@ -6501,10 +6597,10 @@
     var tiles = cpCheckinTile() + cpLotteryTile();
     var rech = cpRechargeCard();
     return (
-      '<div class="sl-cp">' +
+      '<div class="sl-cp' + cpCls() + '">' +
         '<div class="sl-cp-hero">' + cpSceneSvg(240) +
           '<div class="sl-cp-hero-body">' +
-            '<span class="sl-cp-eyebrow">Winter · ' + esc(cpMd(c.start_at)) + ' — ' + esc(cpMd(c.end_at)) + '</span>' +
+            '<span class="sl-cp-eyebrow">' + cpWords().eyebrow + ' · ' + esc(cpMd(c.start_at)) + ' — ' + esc(cpMd(c.end_at)) + '</span>' +
             '<h2>' + esc(c.title) + '</h2>' +
             (c.subtitle ? '<p>' + esc(c.subtitle) + '</p>' : '') +
             '<div class="sl-cp-ctrls">' + cpMusicBtnHtml() + cpSnowBtnHtml() + '</div>' +
@@ -6540,7 +6636,7 @@
     root.querySelectorAll('[data-action="cp-snow"]').forEach(function (el) {
       el.addEventListener('click', function (ev) {
         ev.stopPropagation();
-        try { localStorage.setItem(SNOW_KEY, snowWanted() ? 'off' : 'on'); } catch (e) {}
+        try { localStorage.setItem(fxPrefKey(), snowWanted() ? 'off' : 'on'); } catch (e) {}
         syncSnow();
         render();
       });
@@ -6557,7 +6653,7 @@
       el.addEventListener('click', function () {
         runBusy(el, '确认中...', function () {
           return api('user/campaign/telegramReward', { method: 'POST', body: {} }).then(function (r) {
-            toast('已领取 ' + ((r.data && r.data.chances) || '') + ' 次翻牌机会');
+            toast('已领取 ' + ((r.data && r.data.chances) || '') + ' 次' + lotteryFlipWords().unit + '机会');
             return Promise.all([loadCampaign(), api('user/lottery/status').then(function (x) { state.lottery = x.data || null; }).catch(function () {})]).then(render);
           }).catch(function (e) {
             toast((e && e.message) || '领取失败，请稍后再试', true);
@@ -6599,15 +6695,15 @@
     if (c.telegram && c.telegram.enable && c.giftcard_note) items.push('礼品卡只在 Telegram 频道掉落');
     var tg = c.telegram && c.telegram.enable && c.telegram.channel_url && isSafeUrl(c.telegram.channel_url) ? c.telegram.channel_url : '';
     var html =
-      '<div class="sl-cp-pop">' +
+      '<div class="sl-cp-pop' + cpCls() + '">' +
         '<div class="sl-cp-hero is-pop">' + cpSceneSvg(190) +
-          '<div class="sl-cp-hero-body"><span class="sl-cp-eyebrow">Winter · ' + esc(cpMd(c.start_at)) + ' — ' + esc(cpMd(c.end_at)) + '</span>' +
+          '<div class="sl-cp-hero-body"><span class="sl-cp-eyebrow">' + cpWords().eyebrow + ' · ' + esc(cpMd(c.start_at)) + ' — ' + esc(cpMd(c.end_at)) + '</span>' +
           '<h2>' + esc(c.title) + '</h2>' + (c.subtitle ? '<p>' + esc(c.subtitle) + '</p>' : '') + '</div></div>' +
         (items.length ? '<ul class="sl-cp-pop-list">' + items.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '') +
         '<div class="sl-cp-pop-acts">' +
           '<button type="button" class="ios-btn ios-btn-primary ios-btn-block" data-action="cp-pop-go">查看活动</button>' +
           (tg ? '<a class="ios-btn ios-btn-gray ios-btn-block" href="' + esc(tg) + '" target="_blank" rel="noopener">' + ICONS.send + '关注 Telegram 频道</a>' : '') +
-          (c.music && c.music.enable ? '<button type="button" class="ios-btn ios-btn-gray ios-btn-block" data-action="cp-pop-music">' + ICONS.music + '来点圣诞音乐</button>' : '') +
+          (c.music && c.music.enable ? '<button type="button" class="ios-btn ios-btn-gray ios-btn-block" data-action="cp-pop-music">' + ICONS.music + cpWords().pop + '</button>' : '') +
         '</div>' +
       '</div>';
     openSheet(c.title, html, function (root) {
@@ -6619,12 +6715,14 @@
   }
 
   /* ---- 下雪：一层不挡点击的 canvas，只在活动期的首页和活动页飘；系统开了「减少动态效果」或用户关掉就不飘 ---- */
+  // 新春主题同一层 canvas 改飘梅花瓣，活动页头图上再放几朵小烟花；开关单独记，关过下雪的人不受影响
   var SNOW_KEY = 'SL_CP_SNOW';
-  var snowFx = { canvas: null, raf: 0, flakes: [], w: 0, h: 0, last: 0 };
+  function fxPrefKey() { return cpSpring() ? 'SL_CP_PETAL' : SNOW_KEY; }
+  var snowFx = { canvas: null, raf: 0, flakes: [], sparks: [], nextBurst: 0, theme: '', w: 0, h: 0, last: 0 };
   function snowWanted() {
     if (!campaignOn() || !state.campaign.snow) return false;
     var pref = '';
-    try { pref = localStorage.getItem(SNOW_KEY) || ''; } catch (e) {}
+    try { pref = localStorage.getItem(fxPrefKey()) || ''; } catch (e) {}
     if (pref === 'off') return false;
     if (pref !== 'on' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
     return true;
@@ -6634,7 +6732,9 @@
     if (want) startSnow(); else stopSnow();
   }
   function startSnow() {
+    if (snowFx.canvas && snowFx.theme !== cpCls()) stopSnow();
     if (snowFx.canvas) return;
+    snowFx.theme = cpCls();
     var cv = document.createElement('canvas');
     cv.className = 'sl-snow';
     cv.setAttribute('aria-hidden', 'true');
@@ -6654,6 +6754,8 @@
     snowFx.canvas.remove();
     snowFx.canvas = null;
     snowFx.flakes = [];
+    snowFx.sparks = [];
+    snowFx.nextBurst = 0;
   }
   function onSnowVisibility() {
     if (!snowFx.canvas) return;
@@ -6670,6 +6772,7 @@
     cv.height = Math.round(snowFx.h * dpr);
     cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
     var n = Math.round(Math.min(130, Math.max(45, snowFx.w * snowFx.h / 8000)));
+    if (cpSpring()) n = Math.round(n * 0.26);
     snowFx.flakes = [];
     for (var i = 0; i < n; i++) snowFx.flakes.push(newFlake(true));
   }
@@ -6690,6 +6793,19 @@
       grd.addColorStop(1, 'rgba(' + rgb + ',0)');
       g.fillStyle = grd;
       g.fillRect(0, 0, S, S);
+    } else if (kind === 'petal') {
+      // 一片梅花瓣：上圆下尖、顶端微微内凹，从瓣尖往根部变深
+      var pg = g.createLinearGradient(m, 6, m, S - 6);
+      pg.addColorStop(0, 'rgba(' + rgb + ',0.95)');
+      pg.addColorStop(1, 'rgba(' + rgb + ',0.45)');
+      g.fillStyle = pg;
+      g.beginPath();
+      g.moveTo(m, S - 6);
+      g.bezierCurveTo(4, S * 0.66, 6, 8, m - 5, 8);
+      g.quadraticCurveTo(m, 8, m, 14);
+      g.quadraticCurveTo(m, 8, m + 5, 8);
+      g.bezierCurveTo(S - 6, 8, S - 4, S * 0.66, m, S - 6);
+      g.fill();
     } else {
       var glow = g.createRadialGradient(m, m, 0, m, m, m);
       glow.addColorStop(0, 'rgba(' + rgb + ',0.35)');
@@ -6719,6 +6835,14 @@
     // z 是远近：0 最远（小、慢、淡），1 最近（大、快、晃得多）。远处的多、近处的少
     var z = Math.pow(Math.random(), 1.6);
     var near = z > 0.68;
+    if (cpSpring()) {
+      var ps = 4 + z * 7;
+      return {
+        x: Math.random() * snowFx.w, y: anywhere ? Math.random() * snowFx.h : -ps, z: z, size: ps, kind: 'petal',
+        vy: 14 + z * 26 + Math.random() * 8, sway: 14 + z * 26, phase: Math.random() * Math.PI * 2, freq: 0.5 + Math.random() * 0.5,
+        rot: Math.random() * Math.PI * 2, spin: (Math.random() - 0.5) * 1.6, a: 0.35 + z * 0.5
+      };
+    }
     var crystal = near && Math.random() < 0.5;
     var size = crystal ? 9 + Math.random() * 7 : 1.6 + z * 7 + (near ? Math.random() * 4 : 0);
     return {
@@ -6744,7 +6868,10 @@
     ctx.clearRect(0, 0, snowFx.w, snowFx.h);
     var dark = document.documentElement.classList.contains('dark') || state.route === 'campaign';
     var rgb = dark ? '255,255,255' : '150,175,205';
-    var soft = snowSprite('soft', rgb), crystal = snowSprite('crystal', rgb);
+    var spring = cpSpring();
+    var soft = spring ? null : snowSprite('soft', rgb), crystal = spring ? null : snowSprite('crystal', rgb);
+    var petal = spring ? snowSprite('petal', dark ? '246,178,172' : '221,122,118') : null;
+    if (spring && state.route === 'campaign') fireworksFrame(ctx, t, dt);
     // 缓慢变化的风，偶尔来一阵
     var sec = t / 1000;
     var wind = Math.sin(sec * 0.11) * 10 + Math.sin(sec * 0.37 + 1.3) * 5 + Math.max(0, Math.sin(sec * 0.05)) * 14;
@@ -6759,7 +6886,15 @@
       var x = f.x + Math.sin(f.phase) * f.sway;
       var d = f.size * 2;
       ctx.globalAlpha = f.a;
-      if (f.kind === 'crystal') {
+      if (f.kind === 'petal') {
+        // 横向按正弦压扁，看起来像在空中翻面
+        ctx.save();
+        ctx.translate(x, f.y);
+        ctx.rotate(f.rot);
+        ctx.scale(0.35 + 0.65 * Math.abs(Math.cos(f.phase * 1.7)), 1);
+        ctx.drawImage(petal, -f.size, -f.size, d, d);
+        ctx.restore();
+      } else if (f.kind === 'crystal') {
         ctx.save();
         ctx.translate(x, f.y);
         ctx.rotate(f.rot);
@@ -6773,7 +6908,47 @@
     snowFx.raf = requestAnimationFrame(snowFrame);
   }
 
-  /* ---- 圣诞音乐：浏览器不允许自动出声，只在用户点按钮后播放。
+  // 头图右上方的小烟花：隔两三秒放一朵，头图滚出屏幕就不放
+  var FIREWORK_RGB = ['255,138,110', '255,214,186', '240,96,88', '255,176,150'];
+  function fireworksFrame(ctx, t, dt) {
+    if (!snowFx.nextBurst) snowFx.nextBurst = t + 700;
+    if (t > snowFx.nextBurst) {
+      snowFx.nextBurst = t + 1900 + Math.random() * 1800;
+      var hero = document.querySelector('.sl-cp > .sl-cp-hero');
+      var box = hero && !state.sheetOpen ? hero.getBoundingClientRect() : null;
+      if (box && box.top > -40) {
+        var cx = box.left + box.width * (0.64 + Math.random() * 0.26), cy = box.top + box.height * (0.34 + Math.random() * 0.2);
+        var rgb = FIREWORK_RGB[Math.floor(Math.random() * FIREWORK_RGB.length)];
+        var n = 34 + Math.floor(Math.random() * 14), speed = 40 + Math.random() * 24;
+        for (var i = 0; i < n; i++) {
+          var ang = i / n * Math.PI * 2 + Math.random() * 0.12, v = speed * (i % 2 ? 1 : 0.6) * (0.92 + Math.random() * 0.16);
+          snowFx.sparks.push({ x: cx, y: cy, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, age: 0, life: 1.15 + Math.random() * 0.5, rgb: rgb });
+        }
+      }
+    }
+    ctx.lineCap = 'round';
+    snowFx.sparks = snowFx.sparks.filter(function (p) {
+      p.age += dt;
+      if (p.age >= p.life) return false;
+      var drag = Math.pow(0.22, dt);
+      p.vx *= drag;
+      p.vy = p.vy * drag + 16 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      var k = 1 - p.age / p.life;
+      ctx.globalAlpha = k * 0.9;
+      ctx.strokeStyle = 'rgb(' + p.rgb + ')';
+      ctx.lineWidth = 0.7 + k * 0.9;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x - p.vx * 0.13, p.y - p.vy * 0.13);
+      ctx.stroke();
+      return true;
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  /* ---- 节日音乐：浏览器不允许自动出声，只在用户点按钮后播放。
      默认用 Web Audio 合成八音盒版《Jingle Bells》（曲子是公版，声音是代码现合成的，没有录音版权问题）；
      后台填了音频链接就循环播放那个文件。 ---- */
   var campaignMusic = { playing: false, ctx: null, gain: null, timer: null, next: 0, idx: 0, audio: null };
@@ -6792,7 +6967,7 @@
       el.classList.toggle('is-on', campaignMusic.playing);
       el.setAttribute('aria-pressed', String(campaignMusic.playing));
       var label = el.lastChild;
-      if (label && label.nodeType === 3) label.textContent = campaignMusic.playing ? '音乐播放中' : '圣诞音乐';
+      if (label && label.nodeType === 3) label.textContent = campaignMusic.playing ? '音乐播放中' : cpWords().music;
     });
   }
   function startCampaignMusic() {

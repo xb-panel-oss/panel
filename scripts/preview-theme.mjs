@@ -15,6 +15,7 @@ async function render(name) {
   }
   html = html.replace(/\{\{--[\s\S]*?--\}\}/g, '')
     .replace(/\{!![\s\S]*?!!\}/g, '')
+    .replace(/@php\b[\s\S]*?@endphp/g, '')
     .replace(/@json\(\$theme_config\['background_url'\] \?\? ''\)/g, '""')
     .replace(/@json\(\$(\w+)\)/g, (_, key) => JSON.stringify(values[key] ?? ''))
     .replace(/\{\{\s*\$theme_config\['theme_color'\][\s\S]*?\}\}/g, 'blue')
@@ -246,7 +247,7 @@ function demoGet(url) {
       };
     }
     case 'user/lottery/status': return lotteryStatus();
-    // 节日活动：PREVIEW_CAMPAIGN=off 关闭；=live 圣诞闪购进行中
+    // 节日活动：PREVIEW_CAMPAIGN=off 关闭；=live 圣诞闪购进行中；=spring / spring-live 新春主题
     case 'user/campaign/fetch': return campaignStatus();
     case 'user/lottery/records': return demoLottery.records.filter(r => r.prize_id);
     default: return undefined;
@@ -272,8 +273,9 @@ function campaignStatus() {
   const t = Math.floor(Date.now() / 1000);
   const live = mode === 'live';
   const xmasStart = live ? t - 3600 : t + 4 * 86400 + 17 * 3600 + 5 * 60 + 42;
+  if (mode.startsWith('spring')) return springCampaign(t, mode === 'spring-live');
   return {
-    enable: true, title: '星屿冬日福利季', subtitle: '圣诞与新年，一起过',
+    enable: true, theme: 'winter', title: '星屿冬日福利季', subtitle: '圣诞与新年，一起过',
     start_at: t - 86400, end_at: t + 13 * 86400, now: t, popup: true, home: true, snow: true,
     music: { enable: true, url: '', start_at: 0, end_at: 0 },
     main: { code: 'WINTER26', discount: '8.5 折', title: '季付、半年付、年付通用', note: '每人 1 次 · 月付不参与', ended_at: t + 13 * 86400, periods: ['季付', '半年付', '年付'], plan_names: [], soldout: false },
@@ -285,6 +287,24 @@ function campaignStatus() {
     telegram: { enable: true, bound: true, channel_url: 'https://t.me/starLink2817', group_url: 'https://t.me/demo_group', promo: true, promo_discount: '9 折', keyword: '优惠码', claimed: false, reward_chances: 2, rewarded: demoCampaign.rewarded },
     order_chances: [{ period: 'monthly', label: '月付', chances: 1 }, { period: 'quarterly', label: '季付', chances: 3 }, { period: 'yearly', label: '年付', chances: 10 }],
     version: 'demo1'
+  };
+}
+
+// 新春主题：PREVIEW_CAMPAIGN=spring；spring-live 除夕场进行中
+function springCampaign(t, live) {
+  const eve = live ? t - 3600 : t + 6 * 86400 + 7 * 3600 + 28 * 60 + 9;
+  return {
+    enable: true, theme: 'spring', title: '星屿新春灯会', subtitle: '羊年顺意，网一直在', start_at: eve - 6 * 86400 - 20 * 3600, end_at: eve + 15 * 86400 + 4 * 3600 - 1, now: t,
+    popup: true, home: true, snow: true, music: { enable: true, url: 'https://example.com/spring.mp3', start_at: 0, end_at: 0 },
+    main: { code: 'SPRING27', discount: '8.8 折', title: '季付、半年付、年付通用', note: '每人 1 次 · 月付不参与', ended_at: eve + 15 * 86400, periods: ['季付', '半年付', '年付'], plan_names: [], soldout: false },
+    flashes: [
+      { title: '除夕场 · 精品 8 折', note: '群里提前 10 分钟公布口令', start_at: eve, end_at: eve + 2 * 86400, status: live ? 'ongoing' : 'upcoming', discount: '8 折', code: live ? 'CHUXI80' : null, total: 50, remaining: live ? 32 : null, plan_names: live ? ['精品香港', '精品畅享'] : [] },
+      { title: '元宵场 · 精品 8 折', note: '收官场，到元宵当晚结束', start_at: eve + 14 * 86400, end_at: eve + 15 * 86400, status: 'upcoming', discount: '8 折', code: null, total: 50, remaining: null, plan_names: [] }
+    ],
+    giftcard_note: '红包卡掉落：除夕、初一、初五、元宵晚 8 点，每次 20 张，先到先得',
+    telegram: { enable: true, bound: true, channel_url: 'https://t.me/starLink2817', group_url: 'https://t.me/demo_group', promo: true, promo_discount: '9 折', keyword: '优惠码', claimed: false, reward_chances: 2, rewarded: demoCampaign.rewarded },
+    order_chances: [{ period: 'monthly', label: '月付', chances: 1 }, { period: 'quarterly', label: '季付', chances: 3 }, { period: 'yearly', label: '年付', chances: 10 }],
+    version: 'spring1'
   };
 }
 

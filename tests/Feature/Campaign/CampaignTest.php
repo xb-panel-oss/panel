@@ -147,6 +147,57 @@ class CampaignTest extends TestCase
         $this->assertFails(fn () => $service->claimTelegramReward($other), '当前没有可领的翻牌次数');
     }
 
+    public function test_spring_theme_status(): void
+    {
+        $user = $this->user();
+        $service = app(CampaignService::class);
+        $this->assertSame('winter', CampaignService::normalize(['theme' => 'bogus'])['theme'], '认不出的主题按冬日');
+
+        $this->configure(['theme' => 'spring', 'title' => '新春灯会']);
+        $s = $service->statusFor($user);
+        $this->assertSame('spring', $s['theme']);
+        $this->assertFalse($s['music']['enable'], '新春没有内置曲子，没填链接不显示按钮');
+
+        $this->configure(['theme' => 'spring', 'music_url' => 'https://example.com/a.mp3']);
+        $this->assertTrue($service->statusFor($user)['music']['enable']);
+    }
+
+    public function test_winter_version_unchanged_after_theme_added(): void
+    {
+        $this->configure();
+        $legacy = CampaignService::config();
+        unset($legacy['theme']);
+        $this->assertSame(
+            substr(md5((string) json_encode($legacy)), 0, 8),
+            app(CampaignService::class)->statusFor($this->user())['version'],
+            '升级后冬日活动不应重新弹窗'
+        );
+    }
+
+    public function test_telegram_reward_can_be_claimed_again_in_spring(): void
+    {
+        $winter = strtotime('2026-12-22 00:00:00 +0800');
+        $spring = strtotime('2027-01-30 00:00:00 +0800');
+        $this->assertSame('telegram', CampaignService::telegramSource(['theme' => 'winter', 'start_at' => $winter]), '冬日沿用旧来源');
+        $this->assertSame('tg_spring_2027', CampaignService::telegramSource(['theme' => 'spring', 'start_at' => $spring]));
+
+        $service = new class extends CampaignService {
+            protected function isChannelMember(int|string $channel, int $telegramId): ?bool
+            {
+                return true;
+            }
+        };
+        $user = $this->user(['telegram_id' => 123456]);
+        CampaignService::save(['enable' => true, 'start_at' => $winter, 'end_at' => $winter + 86400, 'tg_chances' => 2]);
+        $service->claimTelegramReward($user, $winter + 10);
+        $this->assertFails(fn () => $service->claimTelegramReward($user, $winter + 20), '已经领过了');
+
+        CampaignService::save(['enable' => true, 'theme' => 'spring', 'start_at' => $spring, 'end_at' => $spring + 86400, 'tg_chances' => 2]);
+        $this->assertFalse($service->statusFor($user, $spring + 10)['telegram']['rewarded']);
+        $this->assertSame(['chances' => 2], $service->claimTelegramReward($user, $spring + 10));
+        $this->assertFails(fn () => $service->claimTelegramReward($user, $spring + 20), '已经领过了');
+    }
+
     public function test_admin_save_validation(): void
     {
         $ctl = new AdminCampaignController();

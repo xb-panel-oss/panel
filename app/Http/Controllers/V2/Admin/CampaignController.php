@@ -21,6 +21,7 @@ class CampaignController extends Controller
     {
         $data = $request->validate([
             'enable' => 'required|boolean',
+            'theme' => 'nullable|in:' . implode(',', CampaignService::THEMES),
             'title' => 'required|string|max:32',
             'subtitle' => 'nullable|string|max:64',
             'start_at' => 'required|integer|min:0',
@@ -76,7 +77,7 @@ class CampaignController extends Controller
         $c = CampaignService::config();
         return $c + [
             'running' => CampaignService::running(null, $c),
-            'tg_rewarded' => LotteryChance::query()->where('source', 'telegram')->count(),
+            'tg_rewarded' => LotteryChance::query()->where('source', CampaignService::telegramSource($c))->count(),
         ];
     }
 }
