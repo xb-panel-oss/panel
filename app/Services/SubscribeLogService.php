@@ -183,7 +183,7 @@ class SubscribeLogService
             ->limit($limit)
             ->get();
         $users = User::whereIn('id', $rows->pluck('user_id'))->get(['id', 'email', 'plan_id', 'device_limit', 'banned'])->keyBy('id');
-        return $rows->map(function ($r) use ($users, $since) {
+        return $rows->map(function ($r) use ($users, $since, $ownIps) {
             $user = $users->get($r->user_id);
             $ips = SubscribeLog::where('user_id', $r->user_id)->where('created_at', '>=', $since)
                 ->when(!empty($ownIps), fn ($q) => $q->whereNotIn('ip', $ownIps))
