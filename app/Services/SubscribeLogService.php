@@ -120,6 +120,7 @@ class SubscribeLogService
                     'client' => $log->client,
                     'ua' => $log->ua,
                     'last_ip' => $log->ip,
+                    'via_node' => NodeConnectionLogService::isOwnIp($log->ip),
                     'region' => IpRegionService::lookup($log->ip),
                     'last_at' => (int) $log->getRawOriginal('created_at'),
                     'first_at' => (int) $log->getRawOriginal('created_at'),
@@ -139,20 +140,24 @@ class SubscribeLogService
         }, $devices));
     }
 
-    /** 某个用户最近的拉取记录 + 汇总 */
+    /** 某个用户最近的拉取记录 + 汇总。不同 IP 数排除自有节点出口（经节点拉取不算用户 IP）。 */
     public static function forUser(int $userId, int $limit = 50): array
     {
         $since = time() - 86400;
+        $ownIps = NodeConnectionLogService::ownIps();
         $rows = SubscribeLog::where('user_id', $userId)->orderByDesc('id')->limit($limit)->get();
-        $ips24h = SubscribeLog::where('user_id', $userId)->where('created_at', '>=', $since)->distinct()->count('ip');
-        $ips7d = SubscribeLog::where('user_id', $userId)->where('created_at', '>=', time() - 7 * 86400)->distinct()->count('ip');
+        $distinct = fn (int $from) => SubscribeLog::where('user_id', $userId)
+            ->where('created_at', '>=', $from)
+            ->when(!empty($ownIps), fn ($q) => $q->whereNotIn('ip', $ownIps))
+            ->distinct()->count('ip');
         return [
-            'ips_24h' => $ips24h,
-            'ips_7d' => $ips7d,
+            'ips_24h' => $distinct($since),
+            'ips_7d' => $distinct(time() - 7 * 86400),
             'devices' => self::devicesForUser($userId),
             'list' => $rows->map(fn ($log) => [
                 'id' => $log->id,
                 'ip' => $log->ip,
+                'via_node' => NodeConnectionLogService::isOwnIp($log->ip),
                 'region' => IpRegionService::lookup($log->ip),
                 'client' => $log->client,
                 'ua' => $log->ua,
@@ -167,7 +172,9 @@ class SubscribeLogService
     public static function suspicious(int $hours = 24, int $minIps = 5, int $limit = 100): array
     {
         $since = time() - $hours * 3600;
+        $ownIps = NodeConnectionLogService::ownIps();
         $rows = SubscribeLog::where('created_at', '>=', $since)
+            ->when(!empty($ownIps), fn ($q) => $q->whereNotIn('ip', $ownIps))
             ->toBase()
             ->select('user_id', DB::raw('COUNT(DISTINCT ip) as ip_count'), DB::raw('COUNT(*) as pulls'), DB::raw('MAX(created_at) as last_at'))
             ->groupBy('user_id')
@@ -179,6 +186,7 @@ class SubscribeLogService
         return $rows->map(function ($r) use ($users, $since) {
             $user = $users->get($r->user_id);
             $ips = SubscribeLog::where('user_id', $r->user_id)->where('created_at', '>=', $since)
+                ->when(!empty($ownIps), fn ($q) => $q->whereNotIn('ip', $ownIps))
                 ->distinct()->limit(8)->pluck('ip')->all();
             $regions = collect($ips)->map(fn ($ip) => IpRegionService::lookup($ip))->filter()->unique()->values()->all();
             return [

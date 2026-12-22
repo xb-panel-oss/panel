@@ -16,6 +16,7 @@ use App\Services\UserTagService;
 use App\Services\BalanceLogService;
 use App\Services\DeviceStateService;
 use App\Services\SubscribeLogService;
+use App\Services\NodeConnectionLogService;
 use App\Services\AuthService;
 use App\Services\NodeSyncService;
 use App\Services\Plugin\HookManager;
@@ -781,6 +782,16 @@ class UserController extends Controller
             return $this->fail([400202, '用户不存在']);
         }
         return $this->success(SubscribeLogService::forUser($id));
+    }
+
+    /** 节点连接记录（真实连接源 IP，按用户+节点+IP 合并）+ 24 小时 / 7 天内不同连接 IP 数 */
+    public function nodeConnectionLog(Request $request)
+    {
+        $id = (int) $request->input('id');
+        if (!User::whereKey($id)->exists()) {
+            return $this->fail([400202, '用户不存在']);
+        }
+        return $this->success(NodeConnectionLogService::forUser($id));
     }
 
     /** 某个用户的登录记录（复用账号安全页的查询） */

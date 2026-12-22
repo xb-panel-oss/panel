@@ -157,6 +157,7 @@ class AdminRoute
                 $router->get('/getUserInfoById', [UserController::class, 'getUserInfoById']);
                 $router->get('/timeline', [UserController::class, 'timeline']);
                 $router->get('/subscribeLog', [UserController::class, 'subscribeLog']);
+                $router->get('/nodeConnectionLog', [UserController::class, 'nodeConnectionLog']);
                 $router->get('/balanceLog', [UserController::class, 'balanceLog']);
                 $router->get('/loginLog', [UserController::class, 'loginLog']);
                 $router->post('/generate', [UserController::class, 'generate']);

@@ -35,6 +35,12 @@ class DeviceStateService
         // Normalize: strip port suffix and deduplicate
         $ips = array_values(array_unique(array_map([self::class, 'normalizeIP'], $ips)));
 
+        // 自有入口/中转机器的 IP 不是用户 IP（中转出口机上报时会带入口机 IP），过滤掉
+        $ips = array_values(array_filter($ips, fn ($ip) => !NodeConnectionLogService::isOwnIp($ip)));
+
+        // 真实连接源 IP 落库，供后台「节点连接」历史记录
+        NodeConnectionLogService::record($userId, $nodeId, $ips);
+
         if (!empty($ips)) {
             $fields = [];
             foreach ($ips as $ip) {
