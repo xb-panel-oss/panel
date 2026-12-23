@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Activity, ChevronRight, CircleDollarSign, Coins, Cpu, HardDrive, MessageSquare, RefreshCw, Timer, TrendingDown, TrendingUp, TriangleAlert, UserPlus, Wallet, Wifi, Zap,
+  Activity, ChevronRight, CircleDollarSign, Coins, Cpu, HardDrive, MessageSquare, MonitorPlay, RefreshCw, Timer, TrendingDown, TrendingUp, TriangleAlert, UserPlus, Wallet, Wifi, Zap,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAsync } from '../lib/hooks';
@@ -233,6 +233,7 @@ function TrafficRank({ type, title }: { type: 'node' | 'user'; title: string }) 
 
 export default function DashboardPage() {
   const { profile } = useAuth();
+  const navigate = useNavigate();
   const { data, loading, reload } = useAsync((signal) => api.get<{ data: Stats }>('/stat/getStats', { signal }), []);
   const sparkRange = useMemo(() => rangeOf(14), []);
   const { data: sparkData } = useAsync(
@@ -253,6 +254,7 @@ export default function DashboardPage() {
           <p className="page-desc">{today} · 统计数据有几分钟缓存</p>
         </div>
         <div className="page-actions">
+          <Button icon={<MonitorPlay size={15} />} onClick={() => navigate('/screen')}>数据大屏</Button>
           <Button icon={<RefreshCw size={15} />} onClick={reload} loading={loading}>刷新</Button>
         </div>
       </div>

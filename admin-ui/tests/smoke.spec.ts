@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { vpsFetch } from './vps-fixture';
+import { screenMock } from './screen-fixture';
 
 // 用接口桩把页面跑起来，检查：能渲染、没有脚本错误、关键操作发出的请求参数与旧后台约定一致。
 
@@ -321,6 +322,8 @@ async function mockApi(page: Page): Promise<Captured[] & { gets: Array<{ path: s
         return json({ data: { auth_data: 'Bearer test-token', is_admin: true } });
       case '/user/info':
         return json({ data: { email: 'admin@example.com' } });
+      case '/stat/getScreen':
+        return json({ data: screenMock() });
       case '/stat/getStats':
         return json({ data: {
           todayIncome: 12300, dayIncomeGrowth: 12.5, currentMonthIncome: 456700, lastMonthIncome: 400000, monthIncomeGrowth: 14, lastMonthIncomeGrowth: 0,
@@ -1685,4 +1688,37 @@ test('表单控件：下拉开着时 Esc / 返回键只关下拉，数字框加�
   await pop.locator('[data-part=table-cell-trigger]:not([data-outside-range])').first().click();
   await expect(buy).toContainText(/\d{4}-\d{2}-01/);
   expect(errors).toEqual([]);
+});
+
+test('数据大屏：从仪表盘进入、隐藏金额并记住、断线时保留数据并提示 @mobile', async ({ page }) => {
+  const errors = collectErrors(page);
+  await mockApi(page);
+  await login(page);
+  await page.getByRole('button', { name: '数据大屏' }).click();
+  await expect(page).toHaveURL(/#\/screen$/);
+  await expect(page.getByRole('heading', { name: /数据大屏/ })).toBeVisible();
+  // 占满窗口，不带侧栏；电脑上一屏放完、没有滚动条
+  await expect(page.locator('.sidebar')).toHaveCount(0);
+  const size = await page.evaluate(() => ({ w: document.documentElement.scrollWidth - innerWidth, h: document.documentElement.scrollHeight - innerHeight }));
+  expect(size.w).toBeLessThanOrEqual(0);
+  if (page.viewportSize()!.width > 1000) expect(size.h).toBeLessThanOrEqual(0);
+  await expect(page.getByText('¥346.20')).toBeVisible();
+  await expect(page.locator('.bs-flow-to')).toHaveCount(6);
+  await expect(page.getByText('1 项异常需要马上处理')).toBeVisible();
+
+  await page.getByRole('button', { name: '隐藏金额' }).click();
+  await expect(page.getByText('¥346.20')).toHaveCount(0);
+  await expect(page.getByText('¥28.00')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('button', { name: '显示金额' })).toBeVisible();
+  expect(errors).toEqual([]);
+
+  // 接口出错：旧数据还在，顶部提示画面停在几点
+  await page.route('**/stat/getScreen', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"x"}' }));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByText(/连不上服务器，画面停在 \d\d:\d\d/)).toBeVisible();
+  await expect(page.locator('.bs-flow-to')).toHaveCount(6);
+
+  await page.getByRole('link', { name: '返回后台' }).click();
+  await expect(page.getByRole('heading', { name: '仪表盘' })).toBeVisible();
 });

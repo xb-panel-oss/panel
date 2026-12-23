@@ -45,6 +45,10 @@ npm run test:e2e       # Playwright 冒烟测试（接口桩，不需要后端�
 - VPS 资产（`src/pages/servers/VpsPage.tsx`，接口 `vps/fetch|save|drop|rates`）：只存资产信息，备注/面板链接里写了密码、token 会被后端拒绝；表单没改日期时提交原时间戳。截图脚本 `tests/vps-shots.spec.ts`（设 `SHOTS_DIR` 才运行），桩数据在 `tests/vps-fixture.ts`
 - 主题、插件上传走 `api.upload`（multipart，字段名 `file`）；切换前端主题就是保存 `frontend_theme`
 
+## 数据大屏
+
+`/screen`（`src/pages/screen/`，接口 `stat/getScreen`，后端 `ScreenService`）不套侧栏、不跟随三套主题。尺寸以 1920×1080 为设计稿，一律写成 `calc(N * var(--u))`，横屏任何比例都铺满；≤1000px 改单列滚动。中间的用户流向图是手写 SVG（`FlowView.tsx`）：左边用户来源、右边节点地区，带子粗细是近 24 小时连接人数，两侧超过 9 项的合并为「其他地区」。接口桩在 `tests/screen-fixture.ts`。
+
 ## 界面风格
 
 顶栏调色板按钮可切换三套风格，选择存在 localStorage 的 `XBOARD_ADMIN_NEXT_THEME`：

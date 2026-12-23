@@ -13,6 +13,7 @@ export interface AdminPerm {
 
 /** 页面路径 → 所需模块；'super' 表示只有超级管理员；null 表示所有管理员都能进 */
 const PATH_RULES: Array<[string, ModuleKey | 'super' | null]> = [
+  ['/screen', 'dashboard'],
   ['/analytics', 'dashboard'],
   ['/alerts', null],
   ['/security', null],

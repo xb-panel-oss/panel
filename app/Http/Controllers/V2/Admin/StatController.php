@@ -12,6 +12,7 @@ use App\Models\StatUser;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\RechargeService;
+use App\Services\ScreenService;
 use App\Services\ServerService;
 use App\Services\StatisticalService;
 use Illuminate\Http\Request;
@@ -229,6 +230,12 @@ class StatController extends Controller
             'commission_count' => '佣金笔数(已发放)',
             default => $type
         };
+    }
+
+    /** 数据大屏：整屏数据一次返回，分段缓存在 ScreenService 里 */
+    public function getScreen(ScreenService $service)
+    {
+        return $this->success($service->all());
     }
 
     // 获取当日实时流量排行

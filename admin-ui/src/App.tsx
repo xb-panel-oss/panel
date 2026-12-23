@@ -10,6 +10,7 @@ import { LoginPage, TwoFactorPage } from './pages/Login';
 import { canAccessPath, homePath, ruleForPath } from './lib/permissions';
 
 const DashboardPage = lazy(() => import('./pages/Dashboard'));
+const ScreenPage = lazy(() => import('./pages/screen/ScreenPage'));
 const AnalyticsPage = lazy(() => import('./pages/analytics/AnalyticsPage'));
 const RiskPage = lazy(() => import('./pages/users/RiskPage'));
 const ShareGuardPage = lazy(() => import('./pages/users/ShareGuardPage'));
@@ -68,17 +69,17 @@ function Guarded() {
   );
 }
 
-function Protected() {
+/** bare：不套侧栏和顶栏，页面占满整个窗口（数据大屏） */
+function Protected({ bare = false }: { bare?: boolean }) {
   const { token, twoFactorPending } = useAuth();
   if (!token) return <LoginPage />;
   if (twoFactorPending) return <TwoFactorPage />;
-  return (
-    <Layout>
-      <Suspense fallback={<Spinner />}>
-        <Guarded />
-      </Suspense>
-    </Layout>
+  const page = (
+    <Suspense fallback={<Spinner />}>
+      <Guarded />
+    </Suspense>
   );
+  return bare ? page : <Layout>{page}</Layout>;
 }
 
 // 旧版后台的页面地址（书签、旧链接 /{后台路径}#/user/manage 等）跳到新版对应页面
@@ -111,6 +112,7 @@ const LEGACY_PATHS: Record<string, string> = {
 
 // 用哈希路由：Laravel 只需要为 /{secure_path} 一个地址返回页面
 const router = createHashRouter([
+  { element: <Protected bare />, children: [{ path: '/screen', element: <ScreenPage /> }] },
   {
     element: <Protected />,
     children: [

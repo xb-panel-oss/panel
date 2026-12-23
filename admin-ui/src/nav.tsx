@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Activity, UsersRound, Award, Banknote, DatabaseBackup, BellRing, BookOpen, Boxes, CalendarCheck, ChartColumnBig, ChartSpline, CreditCard, Dices, FileText, Gauge, Gift, HandCoins, HardDrive, Inbox, LayoutDashboard, MailCheck, Megaphone, MonitorSmartphone, Network, Palette, Plug, Receipt, RotateCcw, Route, Server, Settings, Shield, Share2, ShieldAlert, ShieldCheck, Snowflake, Sparkles, Tags, Ticket, UserCog, Users, Wallet, Waypoints } from 'lucide-react';
+import { Activity, UsersRound, Award, Banknote, DatabaseBackup, BellRing, BookOpen, Boxes, CalendarCheck, ChartColumnBig, ChartSpline, CreditCard, Dices, FileText, Gauge, Gift, HandCoins, HardDrive, Inbox, LayoutDashboard, MailCheck, Megaphone, MonitorPlay, MonitorSmartphone, Network, Palette, Plug, Receipt, RotateCcw, Route, Server, Settings, Shield, Share2, ShieldAlert, ShieldCheck, Snowflake, Sparkles, Tags, Ticket, UserCog, Users, Wallet, Waypoints } from 'lucide-react';
 import { getSettings } from './lib/api';
 import { canAccessPath, type AdminPerm } from './lib/permissions';
 
@@ -38,6 +38,7 @@ function allNav(): NavGroup[] {
       label: '概览',
       items: [
         { label: '仪表盘', icon: <LayoutDashboard size={18} />, to: '/' },
+        { label: '数据大屏', icon: <MonitorPlay size={18} />, to: '/screen' },
         { label: '经营分析', icon: <ChartColumnBig size={18} />, to: '/analytics' },
         { label: '告警中心', icon: <BellRing size={18} />, to: '/alerts' },
       ],

@@ -28,6 +28,27 @@ $region = self::lookupOnline($ip)?? self::lookupOffline($ip);
 return self::$cache[$ip] = $region;
 }
 
+/**
+* 大地区名：中国大陆到省级简称（广东、新疆），其余到国家/地区（日本、香港）。
+* 只查离线库，不发外部请求，适合批量统计。
+*/
+public static function area(string $ip):?string
+{
+if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false || !class_exists(\Ip2Region::class)) {
+return null;
+}
+try {
+self::$searcher ??= new \Ip2Region();
+$parts = explode('|', (string) (self::$searcher->memorySearch($ip)['region'] ?? ''));
+} catch (\Throwable) {
+return null;
+}
+$country = trim($parts[0]);
+$name = $country === '中国' ? trim($parts[2] ?? '') : $country;
+$name = preg_replace('/(特别行政区|壮族自治区|回族自治区|维吾尔自治区|自治区|省|市)$/u', '', $name) ?? $name;
+return $name === '' || $name === '0' || str_contains($name, '内网') ? null : $name;
+}
+
 private static function lookupOnline(string $ip):?string
 {
 try {

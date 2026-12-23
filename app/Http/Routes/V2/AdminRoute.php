@@ -188,6 +188,7 @@ class AdminRoute
                 $router->get('/getRanking', [StatController::class, 'getRanking']);
                 $router->get('/getStatRecord', [StatController::class, 'getStatRecord']);
                 $router->get('/getTrafficRank', [StatController::class, 'getTrafficRank']);
+                $router->get('/getScreen', [StatController::class, 'getScreen']);
             });
 
             // 经营分析
