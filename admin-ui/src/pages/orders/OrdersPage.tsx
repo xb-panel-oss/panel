@@ -9,6 +9,7 @@ import { DataTable, Pagination, type Column, type SortState } from '../../compon
 import { Avatar, Badge, Button, Card, Input, Menu, PageHeader, Select } from '../../components/ui';
 import { useFeedback } from '../../components/feedback';
 import { AssignOrderModal } from './AssignOrderModal';
+import { couponSourceText } from './coupon';
 import { OrderDrawer } from './OrderDrawer';
 import { useOrderActions } from './actions';
 
@@ -124,6 +125,23 @@ export default function OrdersPage() {
       ),
     },
     { key: 'total_amount', title: '金额', sortKey: 'total_amount', align: 'right', render: (o) => <b className="nowrap num">{formatCents(o.total_amount)}</b> },
+    {
+      key: 'coupon',
+      title: '优惠码',
+      render: (o) => {
+        if (!o.coupon) return <span className="muted">-</span>;
+        const source = couponSourceText(o.coupon);
+        return (
+          <div className="stack order-coupon" title={[o.coupon.name, source].filter(Boolean).join('\n')}>
+            <span className="row" style={{ gap: 6 }}>
+              <code className="code-chip">{o.coupon.code ?? `#${o.coupon.id}`}</code>
+              {!!o.discount_amount && <span className="cell-sub nowrap num">-{formatCents(o.discount_amount)}</span>}
+            </span>
+            <span className="cell-sub ellipsis">{source}</span>
+          </div>
+        );
+      },
+    },
     {
       key: 'status',
       title: '状态',

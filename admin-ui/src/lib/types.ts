@@ -174,6 +174,7 @@ export interface Order {
   commission_status: number;
   invite_user_id: number | null;
   coupon_id?: number | null;
+  coupon?: OrderCoupon | null;
   payment_id?: number | null;
   paid_at?: number | null;
   created_at: number;
@@ -183,6 +184,16 @@ export interface Order {
   invite_user?: { id: number; email: string } | null;
   commission_log?: Array<{ id: number; get_amount: number; created_at: number }> | null;
   surplus_orders?: Order[];
+}
+
+/** 订单用的优惠码和来源；码已删除时 code/name 可能为空 */
+export interface OrderCoupon {
+  id: number;
+  code: string | null;
+  name: string | null;
+  type: number | null; // 1 按金额（分） 2 按比例
+  value: number | null;
+  sources: Array<{ key: string; label: string; detail: string | null }>;
 }
 
 export const ORDER_STATUS: Record<number, { label: string; tone: 'warning' | 'info' | 'neutral' | 'success' | 'accent' }> = {

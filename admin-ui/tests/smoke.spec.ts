@@ -46,7 +46,7 @@ const users = [
 
 const orders = [
   { id: 1, user_id: 7, plan_id: 1, plan: { id: 1, name: '标准套餐' }, trade_no: 'aaaaaaaaaaaaaaaa1111', period: 'month_price', type: 1, status: 0, total_amount: 2500, commission_balance: 0, commission_status: 0, invite_user_id: null, created_at: NOW - 600, updated_at: NOW },
-  { id: 2, user_id: 7, plan_id: 1, plan: { id: 1, name: '标准套餐' }, trade_no: 'bbbbbbbbbbbbbbbb2222', period: 'year_price', type: 2, status: 3, total_amount: 20000, commission_balance: 2000, commission_status: 0, invite_user_id: 2, created_at: NOW - 7200, updated_at: NOW },
+  { id: 2, user_id: 7, plan_id: 1, plan: { id: 1, name: '标准套餐' }, trade_no: 'bbbbbbbbbbbbbbbb2222', period: 'year_price', type: 2, status: 3, total_amount: 20000, discount_amount: 2000, coupon_id: 63, coupon: { id: 63, code: 'FRIEND99', name: '好友9折邀请码', type: 2, value: 10, sources: [{ key: 'invite', label: '好友邀请码', detail: 'bob@example.com' }] }, commission_balance: 2000, commission_status: 0, invite_user_id: 2, created_at: NOW - 7200, updated_at: NOW },
 ];
 
 const plans = [
@@ -688,6 +688,23 @@ test('订单：分配订单金额按分提交、周期用旧版键；标记已�
   await page.getByRole('menuitem', { name: '确认发放' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '确认发放' }).click();
   await expect.poll(() => captured.find((c) => c.path === '/order/update')?.body).toEqual({ trade_no: 'bbbbbbbbbbbbbbbb2222', commission_status: 1 });
+  expect(errors).toEqual([]);
+});
+
+test('订单：列表和详情显示优惠码和来源', async ({ page }) => {
+  const errors = collectErrors(page);
+  await mockApi(page);
+  await login(page);
+  await page.goto('/assets/admin-next/#/orders');
+  const row = page.locator('tbody tr', { hasText: 'FRIEND99' });
+  await expect(row).toContainText('好友邀请码 · bob@example.com');
+  await expect(row).toContainText('-¥20');
+
+  await row.getByText('标准套餐').click();
+  const drawer = page.getByRole('dialog');
+  await expect(drawer).toContainText('FRIEND99');
+  await expect(drawer).toContainText('好友邀请码 · bob@example.com');
+  await expect(drawer).toContainText('减 10%');
   expect(errors).toEqual([]);
 });
 

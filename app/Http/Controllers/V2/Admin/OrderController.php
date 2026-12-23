@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\OrderUpdate;
 use App\Models\Order;
 use App\Models\Plan;
 use App\Models\User;
+use App\Services\CouponSourceService;
 use App\Services\OrderService;
 use App\Services\PlanService;
 use App\Services\UserService;
@@ -29,6 +30,7 @@ class OrderController extends Controller
             $order['surplus_orders'] = Order::whereIn('id', $order->surplus_order_ids)->get();
         }
         $order['period'] = PlanService::getLegacyPeriod((string) $order->period);
+        $order['coupon'] = $order->coupon_id ? (CouponSourceService::describe([$order->coupon_id])[$order->coupon_id] ?? null) : null;
         return $this->success($order);
     }
 
@@ -54,9 +56,11 @@ class OrderController extends Controller
                 page: $current
             );
 
-        $paginatedResults->getCollection()->transform(function ($order) {
+        $coupons = CouponSourceService::describe($paginatedResults->getCollection()->pluck('coupon_id'));
+        $paginatedResults->getCollection()->transform(function ($order) use ($coupons) {
             $orderArray = $order->toArray();
             $orderArray['period'] = PlanService::getLegacyPeriod((string) $order->period);
+            $orderArray['coupon'] = $order->coupon_id ? ($coupons[$order->coupon_id] ?? null) : null;
             return $orderArray;
         });
 

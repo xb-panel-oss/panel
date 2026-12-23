@@ -6,6 +6,7 @@ import { api } from '../../lib/api';
 import { useAsync } from '../../lib/hooks';
 import { copyText, formatCents, formatDate } from '../../lib/format';
 import { COMMISSION_STATUS, ORDER_STATUS, ORDER_TYPE, periodLabel, type Order } from '../../lib/types';
+import { couponSourceText } from './coupon';
 import { useOrderActions } from './actions';
 
 export function OrderDrawer({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
@@ -74,6 +75,24 @@ export function OrderDrawer({ id, onClose, onChanged }: { id: number; onClose: (
               ['手续费', formatCents(o.handling_amount ?? 0)],
             ]}
           />
+          {o.coupon && (
+            <>
+              <div className="section-title">优惠码</div>
+              <KV
+                items={[
+                  ['券码', o.coupon.code ? (
+                    <span className="row" style={{ gap: 4 }}>
+                      <code className="code-chip">{o.coupon.code}</code>
+                      <button className="icon-btn icon-btn-xs" aria-label="复制券码" onClick={async () => ((await copyText(o.coupon!.code!)) ? fb.success('券码已复制') : fb.error('复制失败'))}><Copy size={13} /></button>
+                    </span>
+                  ) : `#${o.coupon.id}`],
+                  ['来源', couponSourceText(o.coupon)],
+                  !!o.coupon.name && ['名称', o.coupon.name],
+                  o.coupon.value != null && ['优惠方式', o.coupon.type === 1 ? `减 ${formatCents(o.coupon.value)}` : `减 ${o.coupon.value}%`],
+                ]}
+              />
+            </>
+          )}
           <div className="section-title">时间</div>
           <KV items={[['创建时间', formatDate(o.created_at)], ['更新时间', formatDate(o.updated_at)], ['支付时间', formatDate(o.paid_at ?? null)]]} />
           {(o.commission_balance > 0 || o.invite_user_id) && (
