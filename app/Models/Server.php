@@ -221,6 +221,7 @@ class Server extends Model
             'server_name' => ['type' => 'string', 'default' => null],
             'allow_insecure' => ['type' => 'boolean', 'default' => false],
             'fixed_uuid' => ['type' => 'string', 'default' => null],
+            'derived_code' => ['type' => 'string', 'default' => null],
             'tls_settings' => self::TLS_SETTINGS_CONFIGURATION,
             ...self::REALITY_CONFIGURATION,
             ...self::MULTIPLEX_CONFIGURATION,
@@ -232,6 +233,7 @@ class Server extends Model
             'rules' => ['type' => 'array', 'default' => null],
             'network_settings' => ['type' => 'array', 'default' => null],
             'fixed_uuid' => ['type' => 'string', 'default' => null],
+            'derived_code' => ['type' => 'string', 'default' => null],
             'tls_settings' => self::TLS_SETTINGS_CONFIGURATION,
             ...self::MULTIPLEX_CONFIGURATION,
             ...self::UTLS_CONFIGURATION
@@ -252,6 +254,7 @@ class Server extends Model
             'network' => ['type' => 'string', 'default' => null],
             'network_settings' => ['type' => 'array', 'default' => null],
             'fixed_uuid' => ['type' => 'string', 'default' => null],
+            'derived_code' => ['type' => 'string', 'default' => null],
             ...self::REALITY_CONFIGURATION,
             ...self::MULTIPLEX_CONFIGURATION,
             ...self::UTLS_CONFIGURATION
@@ -266,6 +269,7 @@ class Server extends Model
         self::TYPE_HYSTERIA => [
             'version' => ['type' => 'integer', 'default' => 2],
             'fixed_uuid' => ['type' => 'string', 'default' => null],
+            'derived_code' => ['type' => 'string', 'default' => null],
             'bandwidth' => [
                 'type' => 'object',
                 'fields' => [
@@ -290,6 +294,7 @@ class Server extends Model
             'alpn' => ['type' => 'array', 'default' => ['h3']],
             'udp_relay_mode' => ['type' => 'string', 'default' => 'native'],
             'fixed_uuid' => ['type' => 'string', 'default' => null],
+            'derived_code' => ['type' => 'string', 'default' => null],
             'fixed_password' => ['type' => 'string', 'default' => null],
             'reduce_rtt' => ['type' => 'boolean', 'default' => null],
             'max_udp_relay_packet_size' => ['type' => 'integer', 'default' => null],
@@ -388,6 +393,19 @@ class Server extends Model
             return $fixedUuid;
         }
 
+        // Derived per-user credential for single-443 entrances: when the
+        // server defines protocol_settings.derived_code (a stable exit code
+        // such as "us38-us"), each user gets HMAC-derived UUID for that exit
+        // so one 443 inbound can route by auth_user. fixed_uuid wins over
+        // derived_code: several protocol generators re-apply fixed_uuid over
+        // this password, and speedtest/fixed-credential exclusion key off
+        // fixed_uuid presence, so derived-first would split formats.
+        // Servers without derived_code behave exactly as before.
+        $derivedCode = trim((string) data_get($this, 'protocol_settings.derived_code'));
+        if ($derivedCode !== '') {
+            return self::derivedUuid($derivedCode, $user->uuid);
+        }
+
         if ($this->type !== self::TYPE_SHADOWSOCKS) {
             return $user->uuid;
         }
@@ -404,6 +422,43 @@ class Server extends Model
         $serverKey = Helper::getServerKey($serverCreatedAt, $config['serverKeySize']);
         $userKey = Helper::uuidToBase64($user->uuid, $config['userKeySize']);
         return "{$serverKey}:{$userKey}";
+    }
+
+    /**
+     * HMAC-SHA256 derived UUID for (derived_code, user base UUID).
+     * The sync script implements the identical formula in Python; keep both
+     * in lockstep: message "v1|<derived_code>|<base uuid lowercase>", first
+     * 16 bytes of the raw MAC, version/variant bits forced to v4 shape.
+     *
+     * A missing/short secret is a misconfiguration, not a fallback case:
+     * silently returning the base UUID would make subscriptions disagree
+     * with the entrance users and quietly break group isolation, so fail
+     * loudly instead. Only users who can see a derived_code node hit this.
+     */
+    private static function derivedUuid(string $derivedCode, string $baseUuid): string
+    {
+        $secret = (string) config('derived_uuid.secret');
+        if (strlen($secret) < 16) {
+            throw new \RuntimeException(
+                'DERIVED_UUID_SECRET is not configured (or shorter than 16 chars) '
+                . 'but a server uses protocol_settings.derived_code'
+            );
+        }
+
+        $mac = hash_hmac('sha256', 'v1|' . $derivedCode . '|' . strtolower($baseUuid), $secret, true);
+        $bytes = substr($mac, 0, 16);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+        $hex = bin2hex($bytes);
+
+        return sprintf(
+            '%s-%s-%s-%s-%s',
+            substr($hex, 0, 8),
+            substr($hex, 8, 4),
+            substr($hex, 12, 4),
+            substr($hex, 16, 4),
+            substr($hex, 20, 12)
+        );
     }
 
     public static function normalizeType(?string $type): string | null

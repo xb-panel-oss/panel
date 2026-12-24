@@ -336,6 +336,9 @@ export function NodeForm({ node, nodes, machines, onClose, onSaved }: {
                     <Input value={ps.fixed_password ?? ''} onChange={(e) => bind.set('fixed_password', e.target.value)} className="mono" />
                   </Field>
                 )}
+                <Field label="派生代码 derived_code" full hint="单 443 入口用：填写稳定的出口代码（如 us38-us）后，每位用户的订阅 UUID 按用户×出口派生。普通节点留空；与固定 UUID 同时填写时固定 UUID 优先">
+                  <Input value={ps.derived_code ?? ''} onChange={(e) => bind.set('derived_code', e.target.value)} className="mono" placeholder="留空表示不派生" />
+                </Field>
               </>
             )}
 

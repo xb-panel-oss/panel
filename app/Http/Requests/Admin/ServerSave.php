@@ -56,6 +56,7 @@ class ServerSave extends FormRequest
             'network_settings' => 'nullable|array',
             'rules' => 'nullable|array',
             'fixed_uuid' => 'nullable|string',
+            'derived_code' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9][A-Za-z0-9._-]*$/'],
         ],
         'trojan' => [
             'tls' => 'nullable|integer',
@@ -64,6 +65,7 @@ class ServerSave extends FormRequest
             'server_name' => 'nullable|string',
             'allow_insecure' => 'nullable|boolean',
             'fixed_uuid' => 'nullable|string',
+            'derived_code' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9][A-Za-z0-9._-]*$/'],
         ],
         'hysteria' => [
             'version' => 'required|integer',
@@ -75,6 +77,7 @@ class ServerSave extends FormRequest
             'bandwidth.down' => 'nullable|integer',
             'hop_interval' => 'integer|nullable',
             'fixed_uuid' => 'nullable|string',
+            'derived_code' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9][A-Za-z0-9._-]*$/'],
         ],
         'vless' => [
             'tls' => 'required|integer',
@@ -86,6 +89,7 @@ class ServerSave extends FormRequest
             'encryption.encryption' => 'nullable|string',
             'encryption.decryption' => 'nullable|string',
             'fixed_uuid' => 'nullable|string',
+            'derived_code' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9][A-Za-z0-9._-]*$/'],
         ],
         'socks' => [
             'tls' => 'nullable|integer',
@@ -102,6 +106,7 @@ class ServerSave extends FormRequest
             'alpn' => 'nullable|array',
             'udp_relay_mode' => 'nullable|string',
             'fixed_uuid' => 'nullable|string',
+            'derived_code' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9][A-Za-z0-9._-]*$/'],
             'fixed_password' => 'nullable|string',
         ],
         'mieru' => [
