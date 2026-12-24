@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Cache;
+use App\Services\EntryRotationService;
 use App\Utils\CacheKey;
 use App\Utils\Helper;
 use App\Models\User;
@@ -383,7 +384,13 @@ class Server extends Model
         $this->attributes['protocol_settings'] = json_encode($castedSettings);
     }
 
-    public function generateServerPassword(User $user): string
+    /**
+     * $derivedCycleId 仅由订阅生成路径（ServerService::getAvailableServers）
+     * 在入口轮换 enabled 时传入：版本池入口（cst1/cst2/mini/cstjp/us38）的
+     * derived_code 拼 "@<cycle_id>" 再算派生 UUID，与同步脚本同公式。
+     * 不传（默认）时行为与轮换上线前完全一致，其他调用方不受影响。
+     */
+    public function generateServerPassword(User $user, ?string $derivedCycleId = null): string
     {
         // Fixed credential for an upstream/resold node (e.g. Mojie): when the
         // server defines protocol_settings.fixed_uuid, subscription links use
@@ -403,7 +410,10 @@ class Server extends Model
         // Servers without derived_code behave exactly as before.
         $derivedCode = trim((string) data_get($this, 'protocol_settings.derived_code'));
         if ($derivedCode !== '') {
-            return self::derivedUuid($derivedCode, $user->uuid);
+            return self::derivedUuid(
+                EntryRotationService::versionedCode($derivedCode, $derivedCycleId),
+                $user->uuid
+            );
         }
 
         if ($this->type !== self::TYPE_SHADOWSOCKS) {
@@ -429,6 +439,8 @@ class Server extends Model
      * The sync script implements the identical formula in Python; keep both
      * in lockstep: message "v1|<derived_code>|<base uuid lowercase>", first
      * 16 bytes of the raw MAC, version/variant bits forced to v4 shape.
+     * With entry rotation enabled the code carries the cycle version
+     * ("cst1-jp@20261227"); the formula itself is unchanged.
      *
      * A missing/short secret is a misconfiguration, not a fallback case:
      * silently returning the base UUID would make subscriptions disagree

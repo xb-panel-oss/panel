@@ -101,7 +101,22 @@ class ServerService
             $servers = $servers->reject(fn(Server $server) => self::hasFixedCredential($server))->values();
         }
 
-        $servers = collect($servers)->map(function ($server) use ($user) {
+        // 入口轮换：enabled 时藏匿非当班轮换池入口的节点（测速账号同样
+        // 过滤，不豁免——12-23 教训就是测速接口泄全表），派生 UUID 带
+        // 周期版本。disabled/影子/状态损坏时 $rotation 为 null，行为与
+        // 轮换上线前完全一致。见 EntryRotationService。
+        $rotation = EntryRotationService::activeState();
+        if ($rotation !== null) {
+            $servers = $servers->reject(
+                fn(Server $server) => EntryRotationService::isHidden(
+                    data_get($server, 'protocol_settings.derived_code'),
+                    $rotation
+                )
+            )->values();
+        }
+        $derivedCycleId = $rotation['cycle_id'] ?? null;
+
+        $servers = collect($servers)->map(function ($server) use ($user, $derivedCycleId) {
             // 判断动态端口
             if (str_contains($server->port, '-')) {
                 $port = $server->port;
@@ -110,7 +125,7 @@ class ServerService
             } else {
                 $server->port = (int) $server->port;
             }
-            $server->password = $server->generateServerPassword($user);
+            $server->password = $server->generateServerPassword($user, $derivedCycleId);
             $server->rate = $server->getCurrentRate();
             return $server;
         })->toArray();
