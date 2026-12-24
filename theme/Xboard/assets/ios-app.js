@@ -523,6 +523,21 @@
   }
 
   // 手机/平板：触屏为主的设备或窄屏
+  // 支付新标签页：点击事件里同步开占位页防弹窗拦截，拿到支付链接再赋值；被拦返回 null，调用方 fallback「前往支付页面」按钮
+  function openPayPlaceholder() {
+    var w = null;
+    try { w = window.open('about:blank', '_blank'); } catch (e) {}
+    if (w) {
+      try { w.document.write('<title>正在打开支付页面…</title><p style="font-family:sans-serif;padding:24px">正在打开支付页面，请稍候…</p>'); w.document.close(); } catch (e) {}
+    }
+    return w;
+  }
+  function gotoPayWindow(w, url) {
+    if (!w || w.closed) return false;
+    try { w.opener = null; w.location.href = url; return true; } catch (e) { return false; }
+  }
+  function closePayPlaceholder(w) { try { if (w && !w.closed) w.close(); } catch (e) {} }
+
   function isMobileLike() {
     try {
       if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true;
@@ -2244,6 +2259,7 @@
               toast('暂无可用支付方式', true);
               return;
             }
+            var payWin = openPayPlaceholder();
             payBtn.disabled = true;
             payBtn.textContent = '拉起支付中...';
             api('user/order/checkout', {
@@ -2251,6 +2267,7 @@
               body: { trade_no: order.trade_no, method: selectedMethod }
             }).then(function (resPay) {
               if (resPay.type === -1) {
+                closePayPlaceholder(payWin);
                 toast('支付成功，订阅已生效');
                 state.sub = null; state.orders = null;
                 closeSheet();
@@ -2258,19 +2275,13 @@
                 return;
               }
               if (resPay.type === 1 && resPay.data) {
-                // 支付地址要等接口返回才拿到，这时已不在点击事件里：iOS Safari、微信内置浏览器会把 window.open 当弹窗拦掉。
-                // 手机上直接在当前页跳转，并记下单号：网关付完回到站点首页时，resumePendingPayment 接着查单/打开订单；
-                // 桌面端开新窗口，被拦截时提示用下面的「前往支付页面」按钮（真实点击的链接不会被拦）。
-                if (isMobileLike()) {
-                  try { sessionStorage.setItem(PAYING_KEY, order.trade_no); } catch (e) {}
-                  toast('正在跳转到支付页面...');
-                  location.href = resPay.data;
-                  return;
-                }
-                var payWin = null;
-                // 不传 noopener（传了会恒返回 null，没法判断是否被拦截），打开后手动断开 opener
-                try { payWin = window.open(resPay.data, '_blank'); if (payWin) payWin.opener = null; } catch (e) {}
-                toast(payWin ?'已打开支付页面，等待回调确认' : '如未自动打开支付页面，请点击「前往支付页面」');
+                // 网关付完不回跳：支付页开新标签，原订单页留着轮询 check，付完自动刷新提示。
+                // 占位页在点击时已同步打开；被拦截时 fallback 下面的「前往支付页面」按钮（真实点击链接不被拦）。
+                try { sessionStorage.setItem(PAYING_KEY, order.trade_no); } catch (e) {}
+                var opened = gotoPayWindow(payWin, resPay.data);
+                toast(opened ? '已打开支付页面，付款后本页自动确认' : '如未自动打开支付页面，请点击「前往支付页面」');
+              } else {
+                closePayPlaceholder(payWin);
               }
               payResult = resPay;
               renderOrderBody(root);
@@ -2288,6 +2299,7 @@
                 }).catch(function () {});
               }, 3000);
             }).catch(function (e) {
+              closePayPlaceholder(payWin);
               payBtn.disabled = false;
               payBtn.textContent = '立即支付';
               toast(e.message, true);
@@ -4609,6 +4621,7 @@
     }
 
     function startPay(btn) {
+      var payWin = openPayPlaceholder();
       var cents = amountCents();
       runBusy(btn, '拉起支付中...', function () {
         // 同一金额重复点「支付」时复用刚建的充值单，不重复建单
@@ -4620,21 +4633,17 @@
         }).then(function (res) {
           payResult = res;
           if (res.type === 1 && res.data) {
-            if (isMobileLike()) {
-              try { sessionStorage.setItem(PAYING_KEY, 'r:' + trade.trade_no); } catch (e) {}
-              toast('正在跳转到支付页面...');
-              location.href = res.data;
-              return;
-            }
-            var w = null;
-            try { w = window.open(res.data, '_blank'); if (w) w.opener = null; } catch (e) {}
-            toast(w ? '已打开支付页面，付款后自动到账' : '如未自动打开支付页面，请点击「前往支付页面」');
+            try { sessionStorage.setItem(PAYING_KEY, 'r:' + trade.trade_no); } catch (e) {}
+            var opened = gotoPayWindow(payWin, res.data);
+            toast(opened ? '已打开支付页面，付款后本页自动确认到账' : '如未自动打开支付页面，请点击「前往支付页面」');
+          } else {
+            closePayPlaceholder(payWin);
           }
           view = 'paying';
           paint();
           stopPoll();
           state.pollTimer = setInterval(function () { checkOnce(true).catch(function () {}); }, 3000);
-        });
+        }).catch(function (e) { closePayPlaceholder(payWin); throw e; });
       });
     }
 
