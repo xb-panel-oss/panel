@@ -67,6 +67,26 @@ class DerivedUuidServerTest extends TestCase
         $this->assertSame(self::EXPECTED, $server->generateServerPassword($this->user()));
     }
 
+    public function test_anytls_derived_code_issues_derived_password_not_base(): void
+    {
+        // AnyTLS 商城节点：密码必须是派生 UUID（入口按 auth_user 分出口），
+        // 不能回落基础 UUID。公式与协议无关，同 code 与 vless 一致。
+        $anytls = $this->server(
+            ['derived_code' => 'us38-us-at', 'tls' => ['server_name' => 'www.microsoft.com', 'allow_insecure' => true]],
+            Server::TYPE_ANYTLS
+        );
+        $derived = $anytls->generateServerPassword($this->user());
+        $this->assertNotSame(self::BASE_UUID, $derived);
+        $this->assertSame(
+            $this->server(['derived_code' => 'us38-us-at'])->generateServerPassword($this->user()),
+            $derived
+        );
+        // protocol_settings 往返保留 derived_code 与 alpn 默认
+        $settings = $anytls->protocol_settings;
+        $this->assertSame('us38-us-at', $settings['derived_code']);
+        $this->assertSame(['h2', 'http/1.1'], $settings['alpn']);
+    }
+
     public function test_derived_uuid_has_v4_shape(): void
     {
         $derived = $this->server(['derived_code' => 'us38-us'])->generateServerPassword($this->user());
@@ -126,6 +146,7 @@ class DerivedUuidServerTest extends TestCase
             'trojan' => ['tls' => 1, 'network' => 'tcp'],
             'hysteria' => ['version' => 2],
             'tuic' => ['version' => 5],
+            'anytls' => ['tls' => ['server_name' => 'www.microsoft.com', 'allow_insecure' => true]],
         ];
         foreach ($cases as $type => $settings) {
             $input = [

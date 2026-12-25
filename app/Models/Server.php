@@ -302,6 +302,8 @@ class Server extends Model
             'tls' => self::TLS_CONFIGURATION
         ],
         self::TYPE_ANYTLS => [
+            'derived_code' => ['type' => 'string', 'default' => null],
+            'alpn' => ['type' => 'array', 'default' => ['h2', 'http/1.1']],
             'padding_scheme' => [
                 'type' => 'array',
                 'default' => [

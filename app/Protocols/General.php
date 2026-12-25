@@ -436,9 +436,11 @@ class General extends AbstractProtocol
     {
         $protocol_settings = $server['protocol_settings'];
         $name = rawurlencode($server['name']);
+        $alpn = data_get($protocol_settings, 'alpn');
         $params = [
             'sni' => data_get($protocol_settings, 'tls.server_name'),
-            'insecure' => data_get($protocol_settings, 'tls.allow_insecure')
+            'insecure' => data_get($protocol_settings, 'tls.allow_insecure'),
+            'alpn' => is_array($alpn) && $alpn !== [] ? implode(',', $alpn) : 'h2,http/1.1',
         ];
         $query = http_build_query($params);
         $addr = Helper::wrapIPv6($server['host']);

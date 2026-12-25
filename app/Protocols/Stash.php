@@ -512,6 +512,8 @@ class Stash extends AbstractProtocol
             'sni' => data_get($protocol_settings, 'tls.server_name'),
             'skip-cert-verify' => (bool) data_get($protocol_settings, 'tls.allow_insecure', false),
             'udp' => true,
+            'alpn' => (is_array($alpn = data_get($protocol_settings, 'alpn')) && $alpn !== [])
+                ? array_values($alpn) : ['h2', 'http/1.1'],
         ];
 
         return $array;

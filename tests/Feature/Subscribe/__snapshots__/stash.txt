@@ -26,7 +26,7 @@ proxies:
     - { name: vmess-node, type: vmess, server: vmess.example.com, port: 10086, uuid: 11111111-2222-3333-4444-555555555555, alterId: 0, cipher: auto, udp: true, tls: true, skip-cert-verify: false, network: ws, ws-opts: { path: /ws, headers: { Host: cdn.example.com } } }
     - { name: trojan-node, type: trojan, server: trojan.example.com, port: 8443, password: 11111111-2222-3333-4444-555555555555, udp: true, skip-cert-verify: false }
     - { name: tuic-node, type: tuic, server: tuic.example.com, port: 9444, congestion-controller: bbr, udp-relay-mode: native, alpn: [h3], reduce-rtt: true, fast-open: true, heartbeat-interval: 10000, request-timeout: 8000, max-udp-relay-packet-size: 1500, version: 5, uuid: 11111111-2222-3333-4444-555555555555, password: 11111111-2222-3333-4444-555555555555, skip-cert-verify: false, sni: tuic.example.com }
-    - { name: anytls-node, type: anytls, server: anytls.example.com, port: 9445, password: 11111111-2222-3333-4444-555555555555, sni: anytls.example.com, skip-cert-verify: false, udp: true }
+    - { name: anytls-node, type: anytls, server: anytls.example.com, port: 9445, password: 11111111-2222-3333-4444-555555555555, sni: anytls.example.com, skip-cert-verify: false, udp: true, alpn: [h2, http/1.1] }
 proxy-groups:
     - { name: XboardTest, type: select, proxies: [自动选择, 故障转移, DIRECT, '剩余流量：97 GB', '距离下次重置剩余：N 天', 套餐到期：2100-01-01, shadowsocks-node, vmess-node, trojan-node, tuic-node, anytls-node] }
     - { name: 自动选择, type: url-test, proxies: ['剩余流量：97 GB', '距离下次重置剩余：N 天', 套餐到期：2100-01-01, shadowsocks-node, vmess-node, trojan-node, tuic-node, anytls-node], url: 'http://www.gstatic.com/generate_204', interval: 300, tolerance: 50 }

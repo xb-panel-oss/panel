@@ -6,4 +6,4 @@ vmess://eyJ2IjoiMiIsInBzIjoidm1lc3Mtbm9kZSIsImFkZCI6InZtZXNzLmV4YW1wbGUuY29tIiwi
 vless://11111111-2222-3333-4444-555555555555@vless.example.com:443?mode=multi&security=reality&encryption=none&type=tcp&flow=xtls-rprx-vision&pbk=pubkey&sid=abcd&sni=www.example.com&servername=www.example.com&spx=%2F&fp=chrome#vless-node
 trojan://11111111-2222-3333-4444-555555555555@trojan.example.com:8443?allowInsecure=0&fp=chrome#trojan-node
 tuic://11111111-2222-3333-4444-555555555555:11111111-2222-3333-4444-555555555555@tuic.example.com:9444?sni=tuic.example.com&alpn=h3&congestion_control=bbr&udp-relay-mode=native#tuic-node
-anytls://11111111-2222-3333-4444-555555555555@anytls.example.com:9445?sni=anytls.example.com&insecure=0#anytls-node
+anytls://11111111-2222-3333-4444-555555555555@anytls.example.com:9445?sni=anytls.example.com&insecure=0&alpn=h2%2Chttp%2F1.1#anytls-node

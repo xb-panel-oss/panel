@@ -115,7 +115,8 @@ class ServerSave extends FormRequest
         ],
         'anytls' => [
             'tls' => 'nullable|array',
-            'alpn' => 'nullable|string',
+            'alpn' => 'nullable|array',
+            'derived_code' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9][A-Za-z0-9._-]*$/'],
             'padding_scheme' => 'nullable|array',
         ],
     ];

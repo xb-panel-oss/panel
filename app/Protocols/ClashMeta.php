@@ -688,6 +688,9 @@ class ClashMeta extends AbstractProtocol
         if ($allowInsecure = data_get($protocol_settings, 'tls.allow_insecure')) {
             $array['skip-cert-verify'] = (bool) $allowInsecure;
         }
+        // AnyTLS runs over TCP/TLS: ALPN must offer h2/http1.1, never h3.
+        $alpn = data_get($protocol_settings, 'alpn');
+        $array['alpn'] = is_array($alpn) && $alpn !== [] ? array_values($alpn) : ['h2', 'http/1.1'];
         self::appendEch($array, data_get($protocol_settings, 'tls.ech'));
 
         return $array;

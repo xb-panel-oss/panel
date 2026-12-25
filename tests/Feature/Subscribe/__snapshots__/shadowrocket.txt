@@ -6,4 +6,4 @@ ss://YWVzLTEyOC1nY206MTExMTExMTEtMjIyMi0zMzMzLTQ0NDQtNTU1NTU1NTU1NTU1@shadowsock
 vmess://YXV0bzoxMTExMTExMS0yMjIyLTMzMzMtNDQ0NC01NTU1NTU1NTU1NTVAdm1lc3MuZXhhbXBsZS5jb206MTAwODY=?tfo=1&remark=vmess-node&alterId=0&tls=1&obfs=websocket&path=%2Fws&obfsParam=cdn.example.com
 vless://YXV0bzoxMTExMTExMS0yMjIyLTMzMzMtNDQ0NC01NTU1NTU1NTU1NTVAdmxlc3MuZXhhbXBsZS5jb206NDQz?tfo=1&remark=vless-node&tls=1&xtls=2&sni=www.example.com&pbk=pubkey&sid=abcd&fp=chrome
 tuic://tuic.example.com:9444?alpn%5B0%5D=h3&sni=tuic.example.com&insecure=0&congestion_control=bbr&uuid=11111111-2222-3333-4444-555555555555&password=11111111-2222-3333-4444-555555555555#tuic-node
-anytls://11111111-2222-3333-4444-555555555555@anytls.example.com:9445?sni=anytls.example.com&insecure=0#anytls-node
+anytls://11111111-2222-3333-4444-555555555555@anytls.example.com:9445?sni=anytls.example.com&insecure=0&alpn=h2%2Chttp%2F1.1#anytls-node

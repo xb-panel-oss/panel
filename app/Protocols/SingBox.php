@@ -166,7 +166,9 @@ class SingBox extends AbstractProtocol
                 $proxies[] = $tuicConfig;
             }
             if ($item['type'] === Server::TYPE_ANYTLS) {
-                $anytlsConfig = $this->buildAnyTLS($this->user['uuid'], $item);
+                // Use the per-server password (derived_code/fixed), not the
+                // user's base UUID: entrance anytls users are derived-only.
+                $anytlsConfig = $this->buildAnyTLS($item['password'], $item);
                 $proxies[] = $anytlsConfig;
             }
             if ($item['type'] === Server::TYPE_SOCKS) {
@@ -779,7 +781,8 @@ class SingBox extends AbstractProtocol
             'tls' => [
                 'enabled' => true,
                 'insecure' => (bool) data_get($protocol_settings, 'tls.allow_insecure', false),
-                'alpn' => data_get($protocol_settings, 'alpn', ['h3']),
+                // AnyTLS is TCP/TLS; h3 (QUIC) ALPN here was wrong.
+                'alpn' => data_get($protocol_settings, 'alpn') ?: ['h2', 'http/1.1'],
             ]
         ];
 
