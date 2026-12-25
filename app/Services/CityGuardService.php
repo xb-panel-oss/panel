@@ -17,11 +17,11 @@ use Illuminate\Support\Facades\Schema;
  * 明显异常自动处理（1 小时窗口、横跨 >5 个城市）：
  * - 订阅拉取源 IP >5 城市 → 重置订阅链接（token/uuid）+ 发邮件通知找客服。
  *   订阅链接多半泄露/被提交给测速服务，重置后旧链接立即失效，套餐不受影响。
- * - 节点连接源 IP >5 城市 → 封号 + 取消订阅 + 发邮件（附客服入口申诉）。
+ * - 节点连接源 IP >5 城市 → 暂时取消订阅（不封号）+ 发邮件找客服说明情况。
  *   节点被全国探针批量连接，继续放任会暴露入口 IP。
  *
  * 排除：机房/代理 IP（ip-api hosting/proxy 标记，经节点/WARP 访问不算所在地）、
- * 自有机器 IP（own_node_ips 设置 + 节点 host）、测试/管理员账号、已封号。
+ * 自有机器 IP（own_node_ips 设置 + 节点 host）、测试/管理员账号、已封号（手动封的不再触发）。
  *
  * 触发点：订阅拉取 / 节点连接记录落库之后。开关 admin_setting
  * city_guard_mode = off/observe/enforce，默认 enforce；observe 只记录事件。
@@ -92,7 +92,7 @@ class CityGuardService
             }
 
             $now = time();
-            // 上次处理（重置/封号）之后重新计数，避免重置前那批拉取在窗口内反复触发
+            // 上次处理（重置/取消订阅）之后重新计数，避免重置前那批拉取在窗口内反复触发
             $lastActionAt = (int) CityGuardEvent::where('user_id', $userId)
                 ->where('source', $source)
                 ->where('action', '!=', CityGuardEvent::ACTION_OBSERVE)
@@ -284,7 +284,7 @@ class CityGuardService
 
         $action = $mode !== self::MODE_ENFORCE
             ? CityGuardEvent::ACTION_OBSERVE
-            : ($source === self::SOURCE_NODE ? CityGuardEvent::ACTION_BAN : CityGuardEvent::ACTION_RESET);
+            : ($source === self::SOURCE_NODE ? CityGuardEvent::ACTION_SUSPEND : CityGuardEvent::ACTION_RESET);
 
         CityGuardEvent::create([
             'user_id' => $user->id,
@@ -312,15 +312,13 @@ class CityGuardService
         }
 
         if ($source === self::SOURCE_NODE) {
-            // 先发邮件再封号：部分发信路径会过滤 banned 用户
-            self::mailBan($user, count($cities));
+            self::mailSuspend($user, count($cities));
             DB::transaction(function () use ($user) {
                 $locked = User::whereKey($user->id)->lockForUpdate()->first();
                 if (!$locked || $locked->banned || $locked->is_admin
                     || in_array((int) $locked->id, self::EXCLUDE_IDS, true)) {
                     return;
                 }
-                $locked->banned = 1;
                 $locked->plan_id = null;
                 $locked->group_id = null;
                 $locked->expired_at = null;
@@ -358,20 +356,20 @@ class CityGuardService
         return $lines;
     }
 
-    private static function mailBan(User $user, int $cityCount): void
+    private static function mailSuspend(User $user, int $cityCount): void
     {
         if (!$user->email) {
             return;
         }
         $app = (string) admin_setting('app_name', 'XBoard');
         $content = implode("\n", [
-            '您好，系统检测到您的账号在 1 小时内从 ' . $cityCount . ' 个城市连接节点，明显超出正常使用范围，账号已被封停、订阅已被取消。',
+            '您好，系统检测到您的账号在 1 小时内从 ' . $cityCount . ' 个城市连接节点，明显超出正常使用范围，订阅已被暂时取消，暂时无法使用。账号未封停，请联系客服说明情况，核实后恢复。',
             '',
             ...self::supportLines(),
         ]);
         SendEmailJob::dispatch([
             'email' => $user->email,
-            'subject' => "{$app} - 您的账号已被封停（附申诉方式）",
+            'subject' => "{$app} - 您的订阅已被暂时取消，请联系客服",
             'template_name' => 'notify',
             'template_value' => ['name' => $app, 'url' => admin_setting('app_url'), 'content' => $content],
         ]);

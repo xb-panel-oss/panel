@@ -16,7 +16,7 @@ use Tests\TestCase;
 
 /**
  * 明显异常自动处理（1 小时窗口、>5 城市）：
- * 订阅拉取触发重置链接，节点连接触发封号；机房 IP 不计、观察模式只记录、
+ * 订阅拉取触发重置链接，节点连接触发暂时取消订阅（不封号）；机房 IP 不计、观察模式只记录、
  * 测试/管理员不触发。城市解析全部预置缓存，不打 ip-api。
  */
 class CityGuardTest extends TestCase
@@ -72,7 +72,7 @@ class CityGuardTest extends TestCase
         }
     }
 
-    public function test_node_over_five_cities_bans_and_mails(): void
+    public function test_node_over_five_cities_suspends_subscription_without_ban(): void
     {
         $user = $this->user();
         $this->seedIps($user, CityGuardService::SOURCE_NODE, 6);
@@ -80,14 +80,14 @@ class CityGuardTest extends TestCase
         CityGuardService::checkNode((int) $user->id);
 
         $user->refresh();
-        $this->assertTrue((bool) $user->banned);
+        $this->assertFalse((bool) $user->banned);
         $this->assertNull($user->plan_id);
         $this->assertNull($user->group_id);
         $this->assertNull($user->expired_at);
         $this->assertSame(0, (int) $user->transfer_enable);
         $event = CityGuardEvent::where('user_id', $user->id)->first();
         $this->assertNotNull($event);
-        $this->assertSame(CityGuardEvent::ACTION_BAN, $event->action);
+        $this->assertSame(CityGuardEvent::ACTION_SUSPEND, $event->action);
         $this->assertSame(6, $event->city_count);
         Queue::assertPushed(SendEmailJob::class, 1);
     }
