@@ -2055,10 +2055,28 @@
     });
   }
 
+  // 网关 return_url 回跳（微信 V2 实测会带 trade_status/out_trade_no 回首页；新标签页没有原页 sessionStorage，只能从 URL 取单号）
+  // out_trade_no 形如 <trade_no>-<时间戳随机后缀>，取 '-' 前段。验签不做：只拿单号查自己订单状态，伪造参数最多查到自己订单，无开通副作用（开通只认 notify 回调）。
+  function paymentReturnTradeNo() {
+    try {
+      var sp = new URLSearchParams(location.search);
+      if (!sp.get('trade_status') && !sp.get('out_trade_no')) return null;
+      var out = sp.get('out_trade_no') || '';
+      var tradeNo = out.split('-')[0];
+      // 清掉回跳参数，避免刷新重复提示、参数留在地址栏
+      try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
+      return /^\d+$/.test(tradeNo) ? tradeNo : null;
+    } catch (e) { return null; }
+  }
+
   // 手机端跳去支付页后再回来（网关 return_url 是站点首页）：查一次订单，已付款就提示并刷新，没付就重新打开订单详情
   function resumePendingPayment() {
-    var tradeNo = null;
-    try { tradeNo = sessionStorage.getItem(PAYING_KEY); sessionStorage.removeItem(PAYING_KEY); } catch (e) {}
+    var tradeNo = paymentReturnTradeNo();
+    if (!tradeNo) {
+      try { tradeNo = sessionStorage.getItem(PAYING_KEY); sessionStorage.removeItem(PAYING_KEY); } catch (e) {}
+    } else {
+      try { sessionStorage.removeItem(PAYING_KEY); } catch (e) {}
+    }
     if (!tradeNo) return;
     // 余额充值单（单号前加 r: 区分）：到账就提示并刷新余额
     if (tradeNo.indexOf('r:') === 0) {
@@ -2073,16 +2091,41 @@
       }).catch(function () {});
       return;
     }
-    api('user/order/check?trade_no=' + encodeURIComponent(tradeNo)).then(function (chk) {
-      if (chk.data === 3 || chk.data === 1) {
-        toast('支付已确认，订阅已更新');
-        state.sub = null; state.orders = null;
-        loadRouteData(state.route).then(render);
-      } else if (chk.data === 0) {
-        toast('暂未收到支付结果，如已付款请稍候点「刷新订单状态」');
-        openOrderDetailSheet(tradeNo);
-      }
-    }).catch(function () {});
+    // 回跳可能比 notify 回调先到：状态还是待支付就轮询几次再下结论
+    var tries = 0;
+    (function checkOrder() {
+      api('user/order/check?trade_no=' + encodeURIComponent(tradeNo)).then(function (chk) {
+        if (chk.data === 3 || chk.data === 1) {
+          toast('支付成功，订阅已更新');
+          state.sub = null; state.orders = null;
+          loadRouteData(state.route).then(render);
+          openOrderDetailSheet(tradeNo);
+        } else if (chk.data === 0 && tries < 5) {
+          tries++;
+          setTimeout(checkOrder, 2000);
+        } else if (chk.data === 0) {
+          toast('暂未收到支付结果，如已付款请稍候点「刷新订单状态」');
+          openOrderDetailSheet(tradeNo);
+        } else {
+          // 不是订单单号（可能是充值单）：再查一次充值状态
+          api('user/recharge/check?trade_no=' + encodeURIComponent(tradeNo)).then(function (rchk) {
+            if (rchk.data && Number(rchk.data.status) === 1) {
+              toast('充值成功，余额已到账');
+              state.info = null;
+              loadDashboardData(true).then(render).catch(function () {});
+            }
+          }).catch(function () {});
+        }
+      }).catch(function () {
+        api('user/recharge/check?trade_no=' + encodeURIComponent(tradeNo)).then(function (rchk) {
+          if (rchk.data && Number(rchk.data.status) === 1) {
+            toast('充值成功，余额已到账');
+            state.info = null;
+            loadDashboardData(true).then(render).catch(function () {});
+          }
+        }).catch(function () {});
+      });
+    })();
   }
 
   function openOrderDetailSheet(tradeNo) {
