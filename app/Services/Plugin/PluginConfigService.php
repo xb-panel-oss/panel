@@ -20,6 +20,7 @@ class PluginConfigService
      */
     public const SECRET_FIELDS = [
         'epay' => ['key'],
+        'epay_v2' => ['private_key'],
         'zhiyishou' => ['private_key'],
         'alipay_f2f' => ['private_key'],
         'btcpay' => ['btcpay_api_key', 'btcpay_webhook_key'],
