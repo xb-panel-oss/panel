@@ -2,7 +2,6 @@
 
 use App\Services\ThemeService;
 use App\Services\UpdateService;
-use App\Support\LandingFacts;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Log;
@@ -64,18 +63,8 @@ Route::get('/', function (Request $request) {
             'logo' => admin_setting('logo'),
             'theme_config' => $themeService->getConfig($theme)
         ];
-        // 星屿StarLink 定制：访客看落地页，已登录用户进原 SPA。
-        // 登录态判定用 sl_logged_in cookie（主题层 JS 在登录/退出时同步维护，
-        // 见 theme/Xboard/dashboard.blade.php）；SPA 仍用 localStorage token 做接口鉴权，
-        // cookie 只决定首屏渲染哪个视图，即使失效也不影响鉴权。
-        // 落地页自身也带兜底：localStorage 里有 token 或 hash 是登录/注册路由时，
-        // 会在页内直接启动 SPA。
-        if ($request->cookie('sl_logged_in')) {
-            return view('theme::' . $theme . '.dashboard', $renderParams);
-        }
-        // 落地页上的节点数、覆盖地区、返佣比例等从节点表和后台设置实时读取，避免文案过时
-        $renderParams['landing'] = LandingFacts::get();
-        return view('theme::' . $theme . '.landing', $renderParams);
+        // 不设访客欢迎页：所有人直接进 SPA（登录/注册），页面不写业务介绍，防风控。
+        return view('theme::' . $theme . '.dashboard', $renderParams);
     } catch (Exception $e) {
         Log::error('Theme rendering failed', [
             'theme' => $theme,

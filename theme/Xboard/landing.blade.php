@@ -39,8 +39,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png" />
   <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
   <link rel="stylesheet" href="/brand/brand.css?v={{ urlencode($version ?? '') }}" />
-  <meta name="description" content="{{$title}}：{{$lfIpKinds}}{{ $lfRegionNames !== '' ? '，当前节点地区：' . $lfRegionNames : '' }}。日常使用常用 AI 工具，具体可用节点以控制台实时列表为准。" />
-  <title>{{$title}} - {{$lfIpKinds}}</title>
+  <title>星屿</title>
   <style>
     /* 星屿 StarLink · 访客落地页（三套后台可切换配色：清爽科技蓝 / 深黑极客 / 暖白轻奢） */
     :where(#sl-landing,#sl-landing *){box-sizing:border-box;margin:0;padding:0}

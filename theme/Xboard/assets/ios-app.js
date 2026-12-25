@@ -3621,10 +3621,7 @@
     { name: 'Clash Verge', sub: 'Windows / macOS · 直接下载', url: 'https://github.com/clash-verge-rev/clash-verge-rev/releases', dl: 'verge', emoji: ICONS.laptop, grad: 'linear-gradient(155deg,#235d49,#163d30)', best: ['windows', 'mac', 'linux'] },
     { name: 'FlClash', sub: 'Windows / macOS · 直接下载', url: 'https://github.com/chen08209/FlClash/releases', dl: 'flclash', dlOs: 'pc', emoji: ICONS.laptop, grad: 'linear-gradient(155deg,#7d4f28,#543318)', best: ['windows', 'mac'] },
     { name: 'FlClash', sub: 'Android · 直接下载', url: 'https://github.com/chen08209/FlClash/releases', dl: 'flclash', dlOs: 'android', emoji: ICONS.phone, grad: 'linear-gradient(155deg,#7d4f28,#543318)', best: ['android'] },
-    { name: 'v2rayNG', sub: 'Android 轻量 · 直接下载', url: 'https://github.com/2dust/v2rayNG/releases', dl: 'v2rayng', emoji: ICONS.bolt, grad: 'linear-gradient(155deg,#3b4554,#232a35)', best: [] },
-    // 自家测速工具：不是代理客户端，不参与推荐排序
-    { name: '星屿测速', sub: '线路测速工具 · Windows / macOS', url: 'https://hk3.sp1128.top/dl/StarLinkSpeedTest-setup.exe', dl: 'speedtest', dlOs: 'pc', emoji: ICONS.gauge, grad: 'linear-gradient(155deg,#b5802b,#865b19)', best: [] },
-    { name: '星屿测速', sub: '线路测速工具 · Android', url: 'https://hk3.sp1128.top/dl/StarLinkSpeedTest.apk', dl: 'speedtest', dlOs: 'android', emoji: ICONS.gauge, grad: 'linear-gradient(155deg,#b5802b,#865b19)', best: [] }
+    { name: 'v2rayNG', sub: 'Android 轻量 · 直接下载', url: 'https://github.com/2dust/v2rayNG/releases', dl: 'v2rayng', emoji: ICONS.bolt, grad: 'linear-gradient(155deg,#3b4554,#232a35)', best: [] }
   ];
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('[data-dl]');

@@ -16,7 +16,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png" />
   <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
   <link rel="stylesheet" href="/brand/brand.css?v={{ urlencode($version) }}" />
-  <title>{{$title}}</title>
+  <title>星屿</title>
   <link rel="stylesheet" href="/theme/{{$theme}}/assets/ios-app.css?v={{ urlencode($version) }}" />
 </head>
 
@@ -24,14 +24,14 @@
   <script>
     window.routerBase = "/";
     window.settings = {
-      title: @json($title),
+      title: '星屿',
       assets_path: '/theme/{{$theme}}/assets',
       theme: {
         color: '{{ $theme_config['theme_color'] ?? "tech_blue" }}'
       },
       version: @json($version),
       background_url: @json($theme_config['background_url'] ?? ''),
-      description: @json($description),
+      description: '',
       i18n: ['zh-CN', 'en-US', 'ja-JP', 'vi-VN', 'ko-KR', 'zh-TW', 'fa-IR'],
       logo: @json($logo)
     };
