@@ -150,12 +150,13 @@ class Plugin extends AbstractPlugin implements PaymentInterface
             return false;
         }
         $params = array_filter($params, fn($v) => $v !== '' && $v !== null);
-        foreach ($params as $value) {
+        foreach ($params as $key => $value) {
             if (!is_string($value) && !is_int($value)) {
                 return false;
             }
-            // 防签名串注入，同 V1 插件 2026-12-17 事故防护
-            if (preg_match('/[=\r\n]/', (string) $value)) {
+            // 防签名串注入，同 V1 插件 2026-12-17 事故防护；
+            // sign 本身是 base64（含 = 填充）且不参与签名串，须排除
+            if ($key !== 'sign' && preg_match('/[=\r\n]/', (string) $value)) {
                 return false;
             }
         }
