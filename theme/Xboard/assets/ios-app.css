@@ -1162,11 +1162,6 @@ html[data-sl-theme="dark"] .sl-auth-card { box-shadow: 0 30px 80px rgba(0, 0, 0,
 .sl-auth-hint-sub { margin-top: 6px; font-size: 12px; color: var(--ios-faint); }
 .sl-auth-foot { margin: 18px 0 0; text-align: center; font-size: 13px; color: var(--ios-muted); }
 .sl-auth-foot button { border: 0; background: transparent; padding: 0 0 0 2px; cursor: pointer; font: inherit; color: var(--ios-accent); font-weight: 600; }
-.sl-auth-home {
-  position: relative; display: inline-flex; align-items: center; gap: 2px;
-  font-size: 13px; color: var(--ios-muted); text-decoration: none;
-}
-.sl-auth-home:hover { color: var(--ios-text); }
 
 @media (max-width: 520px) {
   .sl-auth { justify-content: flex-start; padding: max(64px, calc(env(safe-area-inset-top) + 56px)) 14px max(24px, env(safe-area-inset-bottom)); }

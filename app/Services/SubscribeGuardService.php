@@ -106,7 +106,7 @@ class SubscribeGuardService
             if (!Schema::hasTable('v2_ip_city_cache')) {
                 return null;
             }
-            $info = CityGuardService::resolveIps([$ip])[$ip];
+            $info = CityGuardService::resolveIps([$ip])[$ip] ?? null;
             if ($info === null) {
                 return null;
             }

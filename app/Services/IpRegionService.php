@@ -64,7 +64,7 @@ $parts = explode('|', (string) (self::$searcher->memorySearch($ip)['region'] ?? 
 } catch (\Throwable) {
 return null;
 }
-$country = trim($parts[0] ?? '');
+$country = trim($parts[0]);
 $province = trim($parts[2] ?? '');
 $city = trim($parts[3] ?? '');
 if ($country === '' || $country === '0' || str_contains($country, '内网')) {

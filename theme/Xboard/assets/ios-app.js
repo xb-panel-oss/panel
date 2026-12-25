@@ -3200,7 +3200,6 @@
           (mode === 'login' ? '<p class="sl-auth-foot">还没有账号？<button type="button" data-auth-nav="register">免费注册</button></p>'
             : (mode === 'register' && stepIdx === 0 ? '<p class="sl-auth-foot">已有账号？<button type="button" data-auth-nav="login">直接登录</button></p>' : '')) +
         '</div>' +
-        '<a class="sl-auth-home" href="/">' + AUTH_ICONS.back + '返回首页</a>' +
       '</div>'
     );
   }
