@@ -431,6 +431,26 @@
     return html.join('');
   }
 
+  // 公告正文：后台按 Markdown 写；早期直接写 HTML 的公告（正文里有真正的 HTML 标签）仍按 HTML 显示
+  function noticeHtml(raw) {
+    var text = String(raw || '');
+    var tags = [];
+    // 代码块、行内代码里举例写的标签不算
+    text.replace(/```[\s\S]*?```|`[^`\n]+`/g, '').replace(/<\/?([a-z][a-z0-9]*)(?:\s[^<>]*)?\/?>/gi, function (m, tag) {
+      tag = tag.toLowerCase();
+      if (SANITIZE_TAGS[tag]) tags.push(tag);
+      return m;
+    });
+    if (!tags.length) return renderMarkdown(text);
+    // 只夹了加粗、链接这类行内标签时没有别的换行手段，把换行保留下来
+    var inlineOnly = tags.every(function (tag) { return /^(?:a|b|code|del|em|font|i|kbd|mark|s|small|span|strong|sub|sup|u)$/.test(tag); });
+    return sanitizeHtml(inlineOnly ? text.trim().replace(/\r\n?|\n/g, '<br>') : text);
+  }
+  // 公告摘要：去掉 Markdown / HTML 标记的一行纯文字，段落和列表项之间留空格
+  function noticeSummary(raw) {
+    return plainText(noticeHtml(raw).replace(/<(?:br|hr)\b[^>]*>|<\/(?:p|li|h[1-6]|div|blockquote|pre|td|th|tr)>/gi, '$& '));
+  }
+
   // 节点名 → 国旗。节点名自带国旗 emoji 时直接用它（列表里再把名字中的国旗去掉，避免显示两个）；
   // 英文代码/城市按整词匹配，避免 "Node" 被识别成 DE、"Linode" 被识别成 IN 之类的误判
   var FLAG_RULES = [
@@ -1463,7 +1483,7 @@
               '<span class="sl-notice-item-main">' +
                 '<span class="sl-notice-item-title"><i class="sl-notice-dot-unread" aria-hidden="true"></i>' + esc(n.title) + '</span>' +
                 '<span class="sl-notice-item-meta">' + noticeTagsHtml(n) + '<span>' + esc(noticeTime(n)) + '</span></span>' +
-                '<span class="sl-notice-item-sum">' + esc(plainText(n.content)) + '</span>' +
+                '<span class="sl-notice-item-sum">' + esc(noticeSummary(n.content)) + '</span>' +
               '</span>' +
               '<span class="sl-faint" aria-hidden="true">›</span>' +
             '</button>';
@@ -1484,7 +1504,7 @@
         '<h2 class="sl-notice-detail-title">' + esc(n.title) + '</h2>' +
         '<div class="sl-notice-item-meta" style="margin-bottom:14px">' + noticeTagsHtml(n) + '<span>' + fmtDate(n.updated_at || n.created_at, true) + '</span></div>' +
         (n.img_url ? '<img src="' + esc(n.img_url) + '" alt="" class="sl-notice-detail-img">' : '') +
-        '<div class="sl-prose">' + sanitizeHtml(n.content || '') + '</div>' +
+        '<div class="sl-prose">' + noticeHtml(n.content) + '</div>' +
         (total > 1 ?
           '<div class="sl-notice-pager">' +
             '<button type="button" class="ios-btn ios-btn-gray ios-btn-sm" data-notice-step="-1"' + (i === 0 ? ' disabled' : '') + '>‹ 上一条</button>' +
@@ -3391,7 +3411,7 @@
               tickList.map(function (n, i) {
                 return '<span class="sl-notice-tick' + (readKeys.indexOf(noticeKey(n)) === -1 ? ' is-unread' : '') + (i === tickIdx ? ' is-active' : '') + '" data-notice-key="' + esc(noticeKey(n)) + '" data-index="' + i + '"' + (i === tickIdx ? '' : ' aria-hidden="true"') + '>' +
                   '<span class="sl-notice-tick-title">' + noticeTagsHtml(n) + '<b>' + esc(n.title) + '</b></span>' +
-                  '<span class="sl-notice-tick-sub"><span class="sl-notice-tick-time">' + esc(noticeTime(n)) + '</span>' + esc(plainText(n.content)) + '</span>' +
+                  '<span class="sl-notice-tick-sub"><span class="sl-notice-tick-time">' + esc(noticeTime(n)) + '</span>' + esc(noticeSummary(n.content)) + '</span>' +
                 '</span>';
               }).join('') +
             '</span>' +
@@ -6362,7 +6382,7 @@
         (n.img_url && isSafeUrl(n.img_url) ? '<img src="' + esc(n.img_url) + '" alt="" class="sl-notice-detail-img" onerror="this.remove()">' : '') +
         '<h2 class="sl-notice-detail-title">' + esc(n.title) + '</h2>' +
         '<div class="sl-notice-item-meta" style="margin-bottom:14px">' + noticeTagsHtml(n) + '<span>' + fmtDate(n.updated_at || n.created_at, true) + '</span></div>' +
-        '<div class="sl-prose">' + sanitizeHtml(n.content || '') + '</div>' +
+        '<div class="sl-prose">' + noticeHtml(n.content) + '</div>' +
         '<div class="sl-notice-popup-actions">' +
           '<button type="button" class="ios-btn ios-btn-primary ios-btn-block" data-action="notice-popup-ok">我知道了</button>' +
           ((state.noticeTotal || 0) > 1 ? '<button type="button" class="ios-btn ios-btn-gray ios-btn-block" data-action="notice-popup-all">查看全部公告</button>' : '') +

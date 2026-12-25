@@ -317,6 +317,44 @@ test('order checkout renders image payment icons cleanly and lets user switch pa
   } finally { dom.window.close(); }
 });
 
+test('notices render Markdown line breaks and lists, legacy HTML notices stay as HTML', async () => {
+  const markdown = '星屿AI 上线\n\n**可买套餐**\n- ChatGPT 充值卡密\n- Claude 充值卡密\n\n第一行\n第二行';
+  const base = { title: '公告', tags: [], updated_at: 1732500000 };
+  const { dom } = await mountSpa('#/dashboard', {
+    'user/getSubscribe': { plan_id: 7, plan: { name: '月付' }, expired_at: null, u: 0, d: 0, transfer_enable: GB, subscribe_url: 'https://example.test/s/abc' },
+    'user/info': { email: 'user@example.test', balance: 0, commission_balance: 0 },
+    'user/notice/fetch': [
+      { ...base, id: 1, content: markdown },
+      { ...base, id: 2, content: '说明<br>\n<ul><li>旧列表</li></ul><script>alert(1)</script>' },
+      { ...base, id: 3, content: '第一行\n<b>第二行</b>' },
+      { ...base, id: 4, content: '标签示例 `<b>`\n- 一项\n<script>alert(1)</script>' }
+    ]
+  });
+  try {
+    const doc = dom.window.document;
+    // 首页摘要不露出 Markdown 标记
+    const sub = doc.querySelector('.sl-notice-tick-sub').textContent;
+    assert.match(sub, /可买套餐 ChatGPT 充值卡密 Claude 充值卡密 第一行 第二行/);
+    assert.doesNotMatch(sub, /\*\*/);
+
+    doc.querySelector('[data-action="open-notice"]').click();
+    const prose = () => doc.querySelector('.sl-prose');
+    const next = () => doc.querySelector('[data-notice-step="1"]').click();
+    assert.deepEqual([...prose().querySelectorAll('ul > li')].map(li => li.textContent), ['ChatGPT 充值卡密', 'Claude 充值卡密']);
+    assert.deepEqual([...prose().querySelectorAll('p')].map(p => p.textContent), ['星屿AI 上线', '可买套餐', '第一行', '第二行']);
+    next();
+    assert.equal(prose().querySelector('ul > li').textContent, '旧列表');
+    assert.ok(prose().querySelector('br'));
+    assert.equal(prose().querySelector('script'), null);
+    next();
+    assert.equal(prose().innerHTML, '第一行<br><b>第二行</b>');
+    next();
+    assert.equal(prose().querySelector('code').textContent, '<b>');
+    assert.equal(prose().querySelector('li').textContent, '一项');
+    assert.equal(prose().querySelector('script'), null);
+  } finally { dom.window.close(); }
+});
+
 test('order notice must be confirmed before the order is created', async () => {
   const { dom, calls } = await mountSpa('#/plan/1', {
     'user/plan/fetch': [{ id: 1, name: '月付50G', month_price: 1788, transfer_enable: 50, show: 1, sell: 1 }],

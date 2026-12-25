@@ -320,7 +320,7 @@ class CityGuardService
                     || in_array((int) $locked->id, self::EXCLUDE_IDS, true)) {
                     return;
                 }
-                $locked->banned = true;
+                $locked->banned = 1;
                 $locked->plan_id = null;
                 $locked->group_id = null;
                 $locked->expired_at = null;

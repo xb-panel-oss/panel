@@ -29,7 +29,7 @@ class SubscribeGuardTest extends TestCase
     private function user(array $extra = []): User
     {
         $n = ++$this->seq;
-        return User::create(array_merge([
+        $user = User::create(array_merge([
             'email' => "sg-{$n}@example.com", 'password' => password_hash('x', PASSWORD_DEFAULT),
             'uuid' => sprintf('00000000-0000-0000-0007-%012d', $n), 'token' => md5('sg-' . $n),
             'balance' => 0, 'commission_balance' => 0, 'transfer_enable' => 1024, 'u' => 0, 'd' => 0,
@@ -37,6 +37,9 @@ class SubscribeGuardTest extends TestCase
             'expired_at' => time() + 86400,
             'remind_expire' => 1, 'remind_traffic' => 1, 'created_at' => time(), 'updated_at' => time(),
         ], $extra));
+        // 测试用户 id 必须避开 CityGuard EXCLUDE_IDS（1,2,122,...），否则免检
+        $user->forceFill(['id' => $n])->save();
+        return $user;
     }
 
     private function request(string $ua, string $ip): Request

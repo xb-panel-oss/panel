@@ -35,7 +35,7 @@ class CityGuardTest extends TestCase
     private function user(array $extra = []): User
     {
         $n = ++$this->seq;
-        return User::create(array_merge([
+        $user = User::create(array_merge([
             'email' => "cg-{$n}@example.com", 'password' => password_hash('x', PASSWORD_DEFAULT),
             'uuid' => sprintf('00000000-0000-0000-0008-%012d', $n), 'token' => md5('cg-' . $n),
             'balance' => 0, 'commission_balance' => 0, 'transfer_enable' => 1024, 'u' => 0, 'd' => 0,
@@ -43,6 +43,9 @@ class CityGuardTest extends TestCase
             'expired_at' => time() + 86400,
             'remind_expire' => 1, 'remind_traffic' => 1, 'created_at' => time(), 'updated_at' => time(),
         ], $extra));
+        // 测试用户 id 必须避开 CityGuard EXCLUDE_IDS（1,2,122,...），否则免检
+        $user->forceFill(['id' => $n])->save();
+        return $user;
     }
 
     /** 给用户塞 $count 个源 IP（每 IP 一个城市或同城），并预置城市缓存 */
