@@ -85,6 +85,7 @@ class CityGuardTest extends TestCase
         $this->assertNull($user->group_id);
         $this->assertNull($user->expired_at);
         $this->assertSame(0, (int) $user->transfer_enable);
+        $this->assertNotNull($user->order_restricted_at);
         $event = CityGuardEvent::where('user_id', $user->id)->first();
         $this->assertNotNull($event);
         $this->assertSame(CityGuardEvent::ACTION_SUSPEND, $event->action);

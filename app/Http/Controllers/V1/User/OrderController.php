@@ -94,6 +94,9 @@ class OrderController extends Controller
         ]);
 
         $user = User::findOrFail($request->user()->id);
+        if ($user->order_restricted_at) {
+            throw new ApiException('您的账号已被限制下单，请联系客服说明情况，核实后解除限制');
+        }
         $userService = app(UserService::class);
 
         if ($userService->isNotCompleteOrderByUserId($user->id)) {

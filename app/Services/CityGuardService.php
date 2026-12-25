@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\Schema;
  * 明显异常自动处理（1 小时窗口、横跨 >5 个城市）：
  * - 订阅拉取源 IP >5 城市 → 重置订阅链接（token/uuid）+ 发邮件通知找客服。
  *   订阅链接多半泄露/被提交给测速服务，重置后旧链接立即失效，套餐不受影响。
- * - 节点连接源 IP >5 城市 → 暂时取消订阅（不封号）+ 发邮件找客服说明情况。
+ * - 节点连接源 IP >5 城市 → 暂时取消订阅（不封号）+ 打下单限制标记 + 发邮件找客服说明情况。
+ *   标记（order_restricted_at）在位期间不能下单，客服核实后手动清标记解除。
  *   节点被全国探针批量连接，继续放任会暴露入口 IP。
  *
  * 排除：机房/代理 IP（ip-api hosting/proxy 标记，经节点/WARP 访问不算所在地）、
@@ -319,6 +320,7 @@ class CityGuardService
                     || in_array((int) $locked->id, self::EXCLUDE_IDS, true)) {
                     return;
                 }
+                $locked->order_restricted_at = time();
                 $locked->plan_id = null;
                 $locked->group_id = null;
                 $locked->expired_at = null;
@@ -363,7 +365,7 @@ class CityGuardService
         }
         $app = (string) admin_setting('app_name', 'XBoard');
         $content = implode("\n", [
-            '您好，系统检测到您的账号在 1 小时内从 ' . $cityCount . ' 个城市连接节点，明显超出正常使用范围，订阅已被暂时取消，暂时无法使用。账号未封停，请联系客服说明情况，核实后恢复。',
+            '您好，系统检测到您的账号在 1 小时内从 ' . $cityCount . ' 个城市连接节点，明显超出正常使用范围，订阅已被暂时取消，暂时无法使用，也不能重新下单。账号未封停，请联系客服说明情况，核实后恢复。',
             '',
             ...self::supportLines(),
         ]);

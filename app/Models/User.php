@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $u 上行流量
  * @property int|null $d 下行流量
  * @property int|null $banned 是否封禁
+ * @property int|null $order_restricted_at CityGuard下单限制标记时间，客服核实后清零解除
  * @property int|null $remind_expire 到期提醒
  * @property int|null $remind_traffic 流量提醒
  * @property int|null $expired_at 过期时间
