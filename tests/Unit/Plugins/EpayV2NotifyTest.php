@@ -15,7 +15,8 @@ class EpayV2NotifyTest extends TestCase
     protected function setUp(): void
     {
         $res = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-        openssl_pkey_export($res, $this->privateKey);
+        openssl_pkey_export($res, $pem);
+        $this->privateKey = $pem;
         $this->publicKey = openssl_pkey_get_details($res)['key'];
     }
 
