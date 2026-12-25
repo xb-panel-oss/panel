@@ -1,0 +1,195 @@
+<?php
+
+namespace Tests\Feature\Security;
+
+use App\Jobs\SendEmailJob;
+use App\Models\CityGuardEvent;
+use App\Models\NodeConnectionLog;
+use App\Models\SubscribeLog;
+use App\Models\User;
+use App\Services\CityGuardService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Tests\TestCase;
+
+/**
+ * 明显异常自动处理（1 小时窗口、>5 城市）：
+ * 订阅拉取触发重置链接，节点连接触发封号；机房 IP 不计、观察模式只记录、
+ * 测试/管理员不触发。城市解析全部预置缓存，不打 ip-api。
+ */
+class CityGuardTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private int $seq = 1000;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Cache::flush();
+        Queue::fake([SendEmailJob::class]);
+    }
+
+    private function user(array $extra = []): User
+    {
+        $n = ++$this->seq;
+        return User::create(array_merge([
+            'email' => "cg-{$n}@example.com", 'password' => password_hash('x', PASSWORD_DEFAULT),
+            'uuid' => sprintf('00000000-0000-0000-0008-%012d', $n), 'token' => md5('cg-' . $n),
+            'balance' => 0, 'commission_balance' => 0, 'transfer_enable' => 1024, 'u' => 0, 'd' => 0,
+            'banned' => 0, 'is_admin' => 0, 'is_staff' => 0, 'plan_id' => 1, 'group_id' => 1,
+            'expired_at' => time() + 86400,
+            'remind_expire' => 1, 'remind_traffic' => 1, 'created_at' => time(), 'updated_at' => time(),
+        ], $extra));
+    }
+
+    /** 给用户塞 $count 个源 IP（每 IP 一个城市或同城），并预置城市缓存 */
+    private function seedIps(User $user, string $source, int $count, bool $sameCity = false, bool $hosting = false): void
+    {
+        for ($i = 0; $i < $count; $i++) {
+            $ip = '45.10.' . intdiv($i, 250) . '.' . ($i % 250 + 1);
+            if ($source === CityGuardService::SOURCE_NODE) {
+                NodeConnectionLog::create([
+                    'user_id' => $user->id, 'node_id' => 1, 'ip' => $ip,
+                    'first_seen_at' => time(), 'last_seen_at' => time(), 'seen_count' => 1,
+                ]);
+            } else {
+                SubscribeLog::create([
+                    'user_id' => $user->id, 'ip' => $ip, 'ua' => 'test', 'client' => 'test',
+                ]);
+            }
+            DB::table('v2_ip_city_cache')->insertOrIgnore([
+                'ip' => $ip,
+                'city_key' => $sameCity ? '中国|北京' : '中国|城市' . $i,
+                'hosting' => $hosting ? 1 : 0,
+                'checked_at' => time(),
+            ]);
+        }
+    }
+
+    public function test_node_over_five_cities_bans_and_mails(): void
+    {
+        $user = $this->user();
+        $this->seedIps($user, CityGuardService::SOURCE_NODE, 6);
+
+        CityGuardService::checkNode((int) $user->id);
+
+        $user->refresh();
+        $this->assertTrue((bool) $user->banned);
+        $this->assertNull($user->plan_id);
+        $this->assertNull($user->group_id);
+        $this->assertNull($user->expired_at);
+        $this->assertSame(0, (int) $user->transfer_enable);
+        $event = CityGuardEvent::where('user_id', $user->id)->first();
+        $this->assertNotNull($event);
+        $this->assertSame(CityGuardEvent::ACTION_BAN, $event->action);
+        $this->assertSame(6, $event->city_count);
+        Queue::assertPushed(SendEmailJob::class, 1);
+    }
+
+    public function test_subscribe_over_five_cities_resets_link_and_mails(): void
+    {
+        $user = $this->user();
+        $oldUuid = $user->uuid;
+        $oldToken = $user->token;
+        $this->seedIps($user, CityGuardService::SOURCE_SUBSCRIBE, 6);
+
+        CityGuardService::checkSubscribe((int) $user->id);
+
+        $user->refresh();
+        $this->assertFalse((bool) $user->banned);
+        $this->assertNotSame($oldUuid, $user->uuid);
+        $this->assertNotSame($oldToken, $user->token);
+        $this->assertSame(1, (int) $user->plan_id);
+        $event = CityGuardEvent::where('user_id', $user->id)->first();
+        $this->assertSame(CityGuardEvent::ACTION_RESET, $event->action);
+        Queue::assertPushed(SendEmailJob::class, 1);
+    }
+
+    public function test_five_cities_not_touched(): void
+    {
+        $user = $this->user();
+        $this->seedIps($user, CityGuardService::SOURCE_NODE, 5);
+        $this->seedIps($user, CityGuardService::SOURCE_SUBSCRIBE, 5);
+
+        CityGuardService::checkNode((int) $user->id);
+        CityGuardService::checkSubscribe((int) $user->id);
+
+        $this->assertFalse((bool) $user->refresh()->banned);
+        $this->assertSame(0, CityGuardEvent::where('user_id', $user->id)->count());
+        Queue::assertNotPushed(SendEmailJob::class);
+    }
+
+    public function test_many_ips_same_city_not_touched(): void
+    {
+        $user = $this->user();
+        $this->seedIps($user, CityGuardService::SOURCE_NODE, 30, sameCity: true);
+
+        CityGuardService::checkNode((int) $user->id);
+
+        $this->assertFalse((bool) $user->refresh()->banned);
+        $this->assertSame(0, CityGuardEvent::count());
+    }
+
+    public function test_hosting_ips_excluded(): void
+    {
+        $user = $this->user();
+        $this->seedIps($user, CityGuardService::SOURCE_NODE, 10, hosting: true);
+
+        CityGuardService::checkNode((int) $user->id);
+
+        $this->assertFalse((bool) $user->refresh()->banned);
+        $this->assertSame(0, CityGuardEvent::count());
+    }
+
+    public function test_proxy_ips_excluded(): void
+    {
+        // WARP 出口多城跳：proxy=true 不计入，避免误伤
+        $user = $this->user();
+        $this->seedIps($user, CityGuardService::SOURCE_SUBSCRIBE, 10);
+        DB::table('v2_ip_city_cache')->update(['proxy' => 1]);
+
+        CityGuardService::checkSubscribe((int) $user->id);
+
+        $this->assertSame(0, CityGuardEvent::count());
+    }
+
+    public function test_observe_mode_records_only(): void
+    {
+        admin_setting(['city_guard_mode' => 'observe']);
+        $user = $this->user();
+        $this->seedIps($user, CityGuardService::SOURCE_NODE, 8);
+
+        CityGuardService::checkNode((int) $user->id);
+
+        $this->assertFalse((bool) $user->refresh()->banned);
+        $this->assertSame(
+            CityGuardEvent::ACTION_OBSERVE,
+            CityGuardEvent::where('user_id', $user->id)->value('action')
+        );
+        Queue::assertNotPushed(SendEmailJob::class);
+    }
+
+    public function test_excluded_and_admin_not_touched(): void
+    {
+        $admin = $this->user(['is_admin' => 1]);
+        $this->seedIps($admin, CityGuardService::SOURCE_NODE, 10);
+        CityGuardService::checkNode((int) $admin->id);
+        $this->assertFalse((bool) $admin->refresh()->banned);
+
+        CityGuardService::checkNode(CityGuardService::EXCLUDE_IDS[0]);
+        CityGuardService::checkSubscribe(CityGuardService::EXCLUDE_IDS[0]);
+        $this->assertSame(0, CityGuardEvent::count());
+    }
+
+    public function test_city_key_normalization(): void
+    {
+        $this->assertSame('中国|北京', CityGuardService::cityKey('中国', '北京市', '西城区'));
+        $this->assertSame('中国|北京', CityGuardService::cityKey('中国', '北京市', '北京'));
+        $this->assertSame('中国|广州', CityGuardService::cityKey('中国', '广东省', '广州市'));
+        $this->assertSame('中国|香港', CityGuardService::cityKey('中国', '香港特别行政区', '香港'));
+        $this->assertNull(CityGuardService::cityKey('中国', '', ''));
+    }
+}

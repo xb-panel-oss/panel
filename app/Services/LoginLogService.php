@@ -43,6 +43,7 @@ class LoginLogService
                 'is_admin' => $isAdmin,
             ]);
 
+
             if ($isNewAdminIp && (int) admin_setting('admin_login_alert', 1) && admin_setting('telegram_bot_enable', 0)) {
                 $region = IpRegionService::lookup($ip);
                 $message = "⚠️ 后台账号新 IP 登录\n账号：{$user->email}\nIP：{$ip}" . ($region ? "（{$region}）" : '')

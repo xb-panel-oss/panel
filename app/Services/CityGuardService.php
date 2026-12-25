@@ -1,0 +1,400 @@
+<?php
+
+namespace App\Services;
+
+use App\Jobs\SendEmailJob;
+use App\Models\CityGuardEvent;
+use App\Models\NodeConnectionLog;
+use App\Models\SubscribeLog;
+use App\Models\User;
+use App\Utils\Helper;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * 明显异常自动处理（1 小时窗口、横跨 >5 个城市）：
+ * - 订阅拉取源 IP >5 城市 → 重置订阅链接（token/uuid）+ 发邮件通知找客服。
+ *   订阅链接多半泄露/被提交给测速服务，重置后旧链接立即失效，套餐不受影响。
+ * - 节点连接源 IP >5 城市 → 封号 + 取消订阅 + 发邮件（附客服入口申诉）。
+ *   节点被全国探针批量连接，继续放任会暴露入口 IP。
+ *
+ * 排除：机房/代理 IP（ip-api hosting/proxy 标记，经节点/WARP 访问不算所在地）、
+ * 自有机器 IP（own_node_ips 设置 + 节点 host）、测试/管理员账号、已封号。
+ *
+ * 触发点：订阅拉取 / 节点连接记录落库之后。开关 admin_setting
+ * city_guard_mode = off/observe/enforce，默认 enforce；observe 只记录事件。
+ * 城市阈值 city_guard_city_limit 默认 5（>5 触发）。
+ */
+class CityGuardService
+{
+    public const MODE_OFF = 'off';
+    public const MODE_OBSERVE = 'observe';
+    public const MODE_ENFORCE = 'enforce';
+
+    public const SOURCE_SUBSCRIBE = 'subscribe';
+    public const SOURCE_NODE = 'node';
+
+    /** 测试/管理员账号，永不触发 */
+    public const EXCLUDE_IDS = [1, 2, 122, 123, 147, 180, 181, 214];
+
+    public const DEFAULT_CITY_LIMIT = 5;
+    public const WINDOW_SECONDS = 3600;
+    /** 同一用户同一来源两次全量检查的最小间隔，alive 高频上报不重复算 */
+    private const THROTTLE_SECONDS = 30;
+    /** IP 城市缓存有效期（秒），过期重新查 */
+    private const CITY_CACHE_TTL = 30 * 86400;
+
+    public static function mode(): string
+    {
+        $mode = (string) admin_setting('city_guard_mode', self::MODE_ENFORCE);
+        return in_array($mode, [self::MODE_OFF, self::MODE_OBSERVE, self::MODE_ENFORCE], true)
+            ? $mode
+            : self::MODE_ENFORCE;
+    }
+
+    /** 横跨城市数超过这个值触发 */
+    public static function cityLimit(): int
+    {
+        return max(2, (int) admin_setting('city_guard_city_limit', self::DEFAULT_CITY_LIMIT));
+    }
+
+    /** 订阅拉取落库后调用 */
+    public static function checkSubscribe(int $userId): void
+    {
+        self::check($userId, self::SOURCE_SUBSCRIBE);
+    }
+
+    /** 节点连接落库后调用 */
+    public static function checkNode(int $userId): void
+    {
+        self::check($userId, self::SOURCE_NODE);
+    }
+
+    /** 任何异常都吞掉，绝不影响订阅拉取/连接上报本身。 */
+    private static function check(int $userId, string $source): void
+    {
+        try {
+            if (self::mode() === self::MODE_OFF || in_array($userId, self::EXCLUDE_IDS, true)) {
+                return;
+            }
+            if (!Schema::hasTable('v2_city_guard_event') || !Schema::hasTable('v2_ip_city_cache')) {
+                return;
+            }
+            // 节流：30 秒内只全量算一次。探针批量涌入时下一轮检查自然能看到涨上来的数量。
+            if (!Cache::add('city_guard_check:' . $source . ':' . $userId, 1, self::THROTTLE_SECONDS)) {
+                return;
+            }
+            $user = User::find($userId);
+            if (!$user || $user->banned || $user->is_admin) {
+                return;
+            }
+
+            $now = time();
+            // 上次处理（重置/封号）之后重新计数，避免重置前那批拉取在窗口内反复触发
+            $lastActionAt = (int) CityGuardEvent::where('user_id', $userId)
+                ->where('source', $source)
+                ->where('action', '!=', CityGuardEvent::ACTION_OBSERVE)
+                ->max('created_at');
+            $since = max($now - self::WINDOW_SECONDS, $lastActionAt);
+
+            $ips = self::recentIps($userId, $source, $since);
+            // 预筛：IP 数连城市阈值+1 都不到，不可能横跨 >阈值城市，省掉城市解析
+            if (count($ips) <= self::cityLimit()) {
+                return;
+            }
+
+            $resolved = self::resolveIps($ips);
+            $countedIps = [];
+            $cities = [];
+            foreach ($resolved as $ip => $info) {
+                if ($info['hosting'] || $info['proxy']) {
+                    continue;
+                }
+                $countedIps[] = $ip;
+                if ($info['city'] !== null && $info['city'] !== '') {
+                    $cities[$info['city']] = true;
+                }
+            }
+
+            if (count($cities) <= self::cityLimit()) {
+                return;
+            }
+
+            self::trigger($user, $source, $countedIps, array_keys($cities), $now);
+        } catch (\Throwable $e) {
+            Log::warning('CityGuard 检查失败', ['user_id' => $userId, 'source' => $source, 'error' => $e->getMessage()]);
+        }
+    }
+
+    /** 窗口内该来源的源 IP 并集（已排除自有 IP 和内网/保留地址） */
+    public static function recentIps(int $userId, string $source, int $since): array
+    {
+        $ownIps = NodeConnectionLogService::ownIps();
+        $rows = $source === self::SOURCE_NODE
+            ? (Schema::hasTable('v2_node_connection_log')
+                ? NodeConnectionLog::where('user_id', $userId)->where('last_seen_at', '>=', $since)->distinct()->pluck('ip')
+                : collect())
+            : SubscribeLog::where('user_id', $userId)->where('created_at', '>=', $since)->distinct()->pluck('ip');
+
+        $ips = [];
+        foreach ($rows as $ip) {
+            $ip = trim((string) $ip);
+            if ($ip === '' || in_array($ip, $ownIps, true)) {
+                continue;
+            }
+            // 只留公网地址：内网/保留段不算
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                continue;
+            }
+            $ips[$ip] = true;
+        }
+        return array_keys($ips);
+    }
+
+    /**
+     * IP -> ['city' => 归一化城市键|null, 'hosting' => bool]
+     * 先读 v2_ip_city_cache，未命中的批量查 ip-api（带 hosting 标记），
+     * 失败的 v4 回退 ip2region 离线库（无 hosting 信息，按非机房计）。
+     *
+     * @param string[] $ips
+     * @return array<string, array{city: ?string, hosting: bool, proxy: bool}>
+     */
+    public static function resolveIps(array $ips): array
+    {
+        $out = [];
+        $missing = [];
+        $rows = DB::table('v2_ip_city_cache')->whereIn('ip', $ips)->get();
+        foreach ($rows as $row) {
+            if (time() - (int) $row->checked_at <= self::CITY_CACHE_TTL) {
+                $out[$row->ip] = ['city' => $row->city_key, 'hosting' => (bool) $row->hosting, 'proxy' => (bool) $row->proxy];
+            } else {
+                $missing[] = $row->ip;
+            }
+        }
+        foreach ($ips as $ip) {
+            if (!isset($out[$ip]) && !in_array($ip, $missing, true)) {
+                $missing[] = $ip;
+            }
+        }
+        if (empty($missing)) {
+            return $out;
+        }
+
+        $fresh = self::lookupOnlineBatch($missing);
+        foreach ($missing as $ip) {
+            $info = $fresh[$ip] ?? null;
+            if ($info === null) {
+                // 在线查不到：v4 离线回退城市；查不到城市也缓存，避免反复打 ip-api
+                $info = ['city' => IpRegionService::cityKeyOffline($ip), 'hosting' => false, 'proxy' => false];
+            }
+            $out[$ip] = $info;
+            DB::table('v2_ip_city_cache')->updateOrInsert(
+                ['ip' => $ip],
+                ['city_key' => $info['city'], 'hosting' => $info['hosting'] ? 1 : 0, 'proxy' => $info['proxy'] ? 1 : 0, 'checked_at' => time()]
+            );
+        }
+        return $out;
+    }
+
+    /**
+     * ip-api 批量查询（一次最多 100 个）。返回 ip => info，查不到的不在结果里。
+     *
+     * @param string[] $ips
+     * @return array<string, array{city: ?string, hosting: bool, proxy: bool}>
+     */
+    private static function lookupOnlineBatch(array $ips): array
+    {
+        $out = [];
+        foreach (array_chunk($ips, 100) as $chunk) {
+            try {
+                $payload = json_encode(array_map(fn ($ip) => [
+                    'query' => $ip,
+                    'fields' => 'status,country,regionName,city,hosting,proxy,query',
+                    'lang' => 'zh-CN',
+                ], $chunk));
+                $ctx = stream_context_create(['http' => [
+                    'method' => 'POST',
+                    'timeout' => 3,
+                    'ignore_errors' => true,
+                    'header' => "Content-Type: application/json\r\n",
+                    'content' => $payload,
+                ]]);
+                $raw = @file_get_contents('http://ip-api.com/batch', false, $ctx);
+                $data = is_string($raw) ? json_decode($raw, true) : null;
+                if (!is_array($data)) {
+                    continue;
+                }
+                foreach ($data as $row) {
+                    if (!is_array($row) || ($row['status'] ?? '') !== 'success' || empty($row['query'])) {
+                        continue;
+                    }
+                    $out[(string) $row['query']] = [
+                        'city' => self::cityKey(
+                            (string) ($row['country'] ?? ''),
+                            (string) ($row['regionName'] ?? ''),
+                            (string) ($row['city'] ?? '')
+                        ),
+                        'hosting' => (bool) ($row['hosting'] ?? false),
+                        'proxy' => (bool) ($row['proxy'] ?? false),
+                    ];
+                }
+            } catch (\Throwable) {
+                // 在线失败走离线回退
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * 城市归一化：直辖市只记市名（避免「北京 vs 西城区」拆成两城），
+     * 其余去 市/区/县/镇 后缀，键带国家避免同名城市跨国合并。
+     */
+    public static function cityKey(string $country, string $region, string $city): ?string
+    {
+        $municipalities = ['北京', '上海', '天津', '重庆'];
+        $regionName = preg_replace('/(特别行政区|壮族自治区|回族自治区|维吾尔自治区|自治区|省|市)$/u', '', trim($region)) ?? '';
+        if (in_array($regionName, $municipalities, true)) {
+            return trim($country) . '|' . $regionName;
+        }
+        $name = trim($city);
+        if ($name === '') {
+            $name = $regionName;
+        }
+        $name = preg_replace('/(特别行政区|市|区|县|镇)$/u', '', $name) ?? $name;
+        if ($name === '' || $name === '0') {
+            return null;
+        }
+        return trim($country) . '|' . $name;
+    }
+
+    /** @param string[] $ips @param string[] $cities */
+    private static function trigger(User $user, string $source, array $ips, array $cities, int $now): void
+    {
+        $mode = self::mode();
+
+        // observe 模式 1 小时内同来源只记录一次，避免事件刷屏
+        if ($mode === self::MODE_OBSERVE && CityGuardEvent::where('user_id', $user->id)
+            ->where('source', $source)
+            ->where('created_at', '>', $now - self::WINDOW_SECONDS)
+            ->exists()) {
+            return;
+        }
+
+        $action = $mode !== self::MODE_ENFORCE
+            ? CityGuardEvent::ACTION_OBSERVE
+            : ($source === self::SOURCE_NODE ? CityGuardEvent::ACTION_BAN : CityGuardEvent::ACTION_RESET);
+
+        CityGuardEvent::create([
+            'user_id' => $user->id,
+            'source' => $source,
+            'action' => $action,
+            'ip_count' => count($ips),
+            'city_count' => count($cities),
+            'ips' => array_slice($ips, 0, 200),
+            'cities' => $cities,
+            'created_at' => $now,
+        ]);
+
+        Log::warning('CityGuard 触发', [
+            'user_id' => $user->id,
+            'email' => $user->email,
+            'source' => $source,
+            'action' => $action,
+            'ip_count' => count($ips),
+            'city_count' => count($cities),
+            'cities' => $cities,
+        ]);
+
+        if ($mode !== self::MODE_ENFORCE) {
+            return;
+        }
+
+        if ($source === self::SOURCE_NODE) {
+            // 先发邮件再封号：部分发信路径会过滤 banned 用户
+            self::mailBan($user, count($cities));
+            DB::transaction(function () use ($user) {
+                $locked = User::whereKey($user->id)->lockForUpdate()->first();
+                if (!$locked || $locked->banned || $locked->is_admin
+                    || in_array((int) $locked->id, self::EXCLUDE_IDS, true)) {
+                    return;
+                }
+                $locked->banned = true;
+                $locked->plan_id = null;
+                $locked->group_id = null;
+                $locked->expired_at = null;
+                $locked->transfer_enable = 0;
+                $locked->save();
+            });
+        } else {
+            // 重置订阅链接：与防共享重置同一机制（uuid + token 一起换）
+            DB::transaction(function () use ($user) {
+                $locked = User::whereKey($user->id)->lockForUpdate()->first();
+                if (!$locked || $locked->banned || $locked->is_admin
+                    || in_array((int) $locked->id, self::EXCLUDE_IDS, true)) {
+                    return;
+                }
+                $locked->uuid = Helper::guid(true);
+                $locked->token = Helper::guid();
+                $locked->save();
+            });
+            self::mailReset($user, count($cities));
+        }
+    }
+
+    /** @return string[] 客服入口行 */
+    private static function supportLines(): array
+    {
+        $tg = trim((string) admin_setting('city_guard_tg_link', ''));
+        $lines = [
+            '如有疑问或正当原因，请联系客服解释清楚，我们核实后处理：',
+            '1. 直接回复本邮件；',
+            '2. 商城首页右下角在线客服；',
+        ];
+        if ($tg !== '') {
+            $lines[] = '3. Telegram 群：' . $tg;
+        }
+        return $lines;
+    }
+
+    private static function mailBan(User $user, int $cityCount): void
+    {
+        if (!$user->email) {
+            return;
+        }
+        $app = (string) admin_setting('app_name', 'XBoard');
+        $content = implode("\n", [
+            '您好，系统检测到您的账号在 1 小时内从 ' . $cityCount . ' 个城市连接节点，明显超出正常使用范围，账号已被封停、订阅已被取消。',
+            '',
+            ...self::supportLines(),
+        ]);
+        SendEmailJob::dispatch([
+            'email' => $user->email,
+            'subject' => "{$app} - 您的账号已被封停（附申诉方式）",
+            'template_name' => 'notify',
+            'template_value' => ['name' => $app, 'url' => admin_setting('app_url'), 'content' => $content],
+        ]);
+    }
+
+    private static function mailReset(User $user, int $cityCount): void
+    {
+        if (!$user->email) {
+            return;
+        }
+        $app = (string) admin_setting('app_name', 'XBoard');
+        $content = implode("\n", [
+            '您好，系统检测到您的订阅在 1 小时内被 ' . $cityCount . ' 个城市的 IP 拉取，订阅链接可能已泄露或被提交给了测速/检测服务。为保护您的账号，订阅链接已重置，旧链接不能再使用，套餐时长和流量不受影响。',
+            '',
+            '请登录商城重新复制订阅链接并导入客户端，不要把订阅链接发给任何人或提交到测速网站。',
+            '',
+            ...self::supportLines(),
+        ]);
+        SendEmailJob::dispatch([
+            'email' => $user->email,
+            'subject' => "{$app} - 订阅链接已重置，请重新导入",
+            'template_name' => 'notify',
+            'template_value' => ['name' => $app, 'url' => admin_setting('app_url'), 'content' => $content],
+        ]);
+    }
+}

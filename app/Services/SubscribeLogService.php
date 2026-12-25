@@ -44,6 +44,7 @@ class SubscribeLogService
                 'ua' => $ua !== '' ? $ua : null,
                 'client' => self::detectClient($ua),
             ]);
+            CityGuardService::checkSubscribe((int) $user->id);
         } catch (\Throwable $e) {
             Log::warning('订阅拉取记录失败', ['user_id' => $user->id, 'error' => $e->getMessage()]);
         }

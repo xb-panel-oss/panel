@@ -81,6 +81,7 @@ class NodeConnectionLogService
                     ]);
                 }
             }
+            CityGuardService::checkNode($userId);
         } catch (\Throwable $e) {
             Log::warning('节点连接记录失败', ['user_id' => $userId, 'node_id' => $nodeId, 'error' => $e->getMessage()]);
         }

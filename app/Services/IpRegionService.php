@@ -49,6 +49,30 @@ $name = preg_replace('/(特别行政区|壮族自治区|回族自治区|维吾�
 return $name === '' || $name === '0' || str_contains($name, '内网') ? null : $name;
 }
 
+/**
+* 离线库城市键（CityGuard 在线查询失败时回退）：「国家|城市」归一化同 CityGuardService::cityKey。
+* ip2region 只支持 IPv4，v6 返回 null。
+*/
+public static function cityKeyOffline(?string $ip):?string
+{
+if (!$ip || filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false || !class_exists(\Ip2Region::class)) {
+return null;
+}
+try {
+self::$searcher ??= new \Ip2Region();
+$parts = explode('|', (string) (self::$searcher->memorySearch($ip)['region'] ?? ''));
+} catch (\Throwable) {
+return null;
+}
+$country = trim($parts[0] ?? '');
+$province = trim($parts[2] ?? '');
+$city = trim($parts[3] ?? '');
+if ($country === '' || $country === '0' || str_contains($country, '内网')) {
+return null;
+}
+return CityGuardService::cityKey($country, $province, $city === '0' ? '' : $city);
+}
+
 private static function lookupOnline(string $ip):?string
 {
 try {

@@ -7,7 +7,9 @@ use App\Models\Server;
 use App\Protocols\General;
 use App\Services\Plugin\HookManager;
 use App\Services\ServerService;
+use App\Services\SubscribeGuardService;
 use App\Services\SubscribeLogService;
+use Illuminate\Support\Facades\Log;
 use App\Services\UserService;
 use App\Utils\Helper;
 use Illuminate\Http\Request;
@@ -45,6 +47,19 @@ class ClientController extends Controller
         if ($user) {
             SubscribeLogService::record($user, $request);
         }
+        // 订阅拉取限制：浏览器 UA / 机房代理 IP 不返回内容（记录已落库，CityGuard 照常判定）
+        $blocked = SubscribeGuardService::blockedReason($request, $user);
+        if ($blocked !== null) {
+            Log::info('订阅拉取拦截', [
+                'user_id' => $user?->id, 'reason' => $blocked,
+                'ip' => $request->ip(), 'ua' => mb_substr((string) $request->userAgent(), 0, 128),
+                'mode' => SubscribeGuardService::mode(),
+            ]);
+            if (SubscribeGuardService::mode() === SubscribeGuardService::MODE_ENFORCE) {
+                return response('', 404);
+            }
+        }
+
         $userService = new UserService();
 
         if (!$userService->isAvailable($user)) {

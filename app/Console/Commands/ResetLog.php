@@ -9,7 +9,10 @@ use App\Models\NodeConnectionLog;
 use App\Services\ShareGuardService;
 use App\Services\SubscribeLogService;
 use App\Services\NodeConnectionLogService;
+use App\Models\CityGuardEvent;
 use App\Models\ShareEvent;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use App\Models\StatServer;
 use App\Models\StatUser;
 use App\Models\StatUserServer;
@@ -61,6 +64,10 @@ class ResetLog extends Command
             'v2_subscribe_log' => $this->deleteInBatches(SubscribeLog::where('created_at', '<', time() - SubscribeLogService::KEEP_DAYS * 86400), $batch),
             'v2_share_event' => $this->deleteInBatches(ShareEvent::where('created_at', '<', time() - ShareGuardService::KEEP_DAYS * 86400), $batch),
             'v2_node_connection_log' => $this->deleteInBatches(NodeConnectionLog::where('last_seen_at', '<', time() - NodeConnectionLogService::KEEP_DAYS * 86400), $batch),
+            'v2_city_guard_event' => Schema::hasTable('v2_city_guard_event')
+                ? $this->deleteInBatches(CityGuardEvent::where('created_at', '<', time() - 180 * 86400), $batch) : 0,
+            'v2_ip_city_cache' => Schema::hasTable('v2_ip_city_cache')
+                ? $this->deleteInBatches(DB::table('v2_ip_city_cache')->where('checked_at', '<', time() - 90 * 86400), $batch) : 0,
             'v2_login_log' => $this->deleteInBatches(LoginLog::where('created_at', '<', strtotime('-6 month', time())), $batch),
         ];
 
