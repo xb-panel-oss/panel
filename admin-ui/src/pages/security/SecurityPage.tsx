@@ -187,10 +187,10 @@ function AccessCard() {
 export function loginLogColumns(showUser: boolean): Column<LoginLogRow>[] {
   return [
     ...(showUser ? [{ key: 'email', title: '账号', primary: true, render: (r: LoginLogRow) => r.email ? <Link to={`/users?q=${encodeURIComponent(r.email)}`} className="ellipsis" style={{ maxWidth: 220 }}>{r.email}</Link> : <span className="muted">#{r.user_id}</span> }] : []),
-    { key: 'result', title: '结果', render: (r) => (r.success ? <Badge tone="success">{r.method_name}</Badge> : <Badge tone="danger">{r.method === 'password' ? '密码错误' : `${r.method_name}失败`}</Badge>) },
+    { key: 'result', title: '结果', render: (r) => (r.success ? <Badge tone={r.method === 'token' ? 'neutral' : 'success'}>{r.method_name}</Badge> : <Badge tone="danger">{r.method === 'password' ? '密码错误' : `${r.method_name}失败`}</Badge>) },
     { key: 'ip', title: 'IP', render: (r) => <span className="stack" style={{ gap: 2 }}><span className="mono">{r.ip ?? '-'}</span>{r.region && <span className="cell-sub">{r.region}</span>}</span> },
     { key: 'ua', title: '设备', hideOnMobile: true, render: (r) => <span className="ellipsis" style={{ maxWidth: 200 }} title={r.ua ?? ''}>{describeUa(r.ua)}</span> },
-    { key: 'time', title: '时间', render: (r) => <span className="nowrap" title={formatDate(r.created_at)}>{formatRelative(r.created_at)}</span> },
+    { key: 'time', title: '时间', render: (r) => <span className="stack nowrap" style={{ gap: 2 }}><span>{formatRelative(r.created_at)}</span><span className="cell-sub">{formatDate(r.created_at)}</span></span> },
   ];
 }
 
@@ -207,7 +207,7 @@ function LoginLogCard() {
     >
       <div className="toolbar">
         <Switch checked={failedOnly} onChange={(v) => { setFailedOnly(v); setPage(1); }} label="只看失败" />
-        <span className="muted small">记录保留 6 个月；本功能上线前的登录没有记录。</span>
+        <span className="muted small">保持登录状态的账号，每天第一次访问记一条「自动登录」。记录保留 6 个月。</span>
       </div>
       <DataTable columns={loginLogColumns(true)} rows={data?.data ?? []} rowKey={(r) => r.id} loading={loading} rowClassName={(r) => (r.success ? undefined : 'is-alert')}
         empty={<Empty title="还没有登录记录" icon={<LogIn size={22} />} />} />

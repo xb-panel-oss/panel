@@ -4933,6 +4933,7 @@
         '</div>' +
 
         '<div><div class="ios-section-title">常用</div><div class="ios-group">' +
+          profileRow('id="sl-xingyu-ai-btn"', '#7c5cd6', ICONS.star, '星屿AI', '<span class="sl-row-val">免登录直达</span>') +
           profileRow('data-nav="order"', 'var(--ios-accent)', ICONS.receipt, '我的订单', pendingCount ? '<span class="sl-row-val is-warn">' + pendingCount + ' 笔待支付</span>' : '') +
           profileRow('data-nav="activity"', '#b8533b', ICONS.star, '活动中心', activityList().some(function (a) { return activityStatus(a) === 'ongoing'; }) ? '<span class="sl-row-val">' + activityList().filter(function (a) { return activityStatus(a) === 'ongoing'; }).length + ' 个进行中</span>' : '') +
           profileRow('data-nav="invite"', 'var(--ios-green)', ICONS.gift, '邀请返佣与提现') +
@@ -8032,6 +8033,13 @@
     });
     var giftBtn = document.getElementById('sl-gift-btn');
     if (giftBtn) giftBtn.addEventListener('click', openGiftCardSheet);
+    var aiBtn = document.getElementById('sl-xingyu-ai-btn');
+    if (aiBtn) aiBtn.addEventListener('click', function () {
+      api('user/sso/aiUrl').then(function (r) {
+        var url = r && r.data && r.data.url;
+        if (url) window.location.href = url; else toast('星屿AI暂时不可用', true);
+      }).catch(function (e) { toast(e.message || '星屿AI暂时不可用', true); });
+    });
     var tgBtn = document.getElementById('sl-tg-btn');
     if (tgBtn) tgBtn.addEventListener('click', openTelegramSheet);
     document.querySelectorAll('[data-theme-mode]').forEach(function (b) {

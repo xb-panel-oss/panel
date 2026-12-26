@@ -11,6 +11,7 @@ use App\Observers\ServerObserver;
 use App\Observers\ServerRouteObserver;
 use App\Observers\UserObserver;
 use App\Services\BalanceLogService;
+use App\Services\LoginLogService;
 use App\Support\BalanceLogContext;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Event;
@@ -57,6 +58,14 @@ class EventServiceProvider extends ServiceProvider
             $ip = mb_substr((string) request()->ip(), 0, 64);
             if ($ip !== '' && $attrs['last_ip'] !== $ip) {
                 $event->token->forceFill(['last_ip' => $ip]);
+            }
+        });
+
+        // 令牌自动登录也算登录：刷新最后登录时间，每天首次访问记一条登录记录
+        Event::listen(TokenAuthenticated::class, function (TokenAuthenticated $event) {
+            $user = $event->token->tokenable;
+            if ($user instanceof User) {
+                LoginLogService::touch($user, request());
             }
         });
     }

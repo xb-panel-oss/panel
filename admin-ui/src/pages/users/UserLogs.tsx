@@ -113,7 +113,7 @@ function SubscribePulls({ userId }: { userId: number }) {
   );
 }
 
-function UserLogins({ userId }: { userId: number }) {
+export function UserLogins({ userId }: { userId: number }) {
   const [page, setPage] = useState(1);
   const { data, loading } = useAsync(
     (signal) => api.get<{ data: LoginLogRow[]; total: number }>('/user/loginLog', { params: { id: userId, current: page, pageSize: 10 }, signal }),
@@ -121,6 +121,7 @@ function UserLogins({ userId }: { userId: number }) {
   );
   return (
     <>
+      <p className="muted small" style={{ margin: '0 0 12px' }}>保持登录状态打开网站，每天第一次会记一条「自动登录」。记录保留 6 个月。</p>
       <DataTable columns={loginLogColumns(false)} rows={data?.data ?? []} rowKey={(r) => r.id} loading={loading} rowClassName={(r) => (r.success ? undefined : 'is-alert')}
         empty={<Empty title="还没有登录记录" icon={<LogIn size={22} />} />} />
       {(data?.total ?? 0) > 10 && <Pagination page={page} pageSize={10} total={data!.total} onChange={(p) => setPage(p)} pageSizes={[10]} />}
@@ -129,13 +130,13 @@ function UserLogins({ userId }: { userId: number }) {
 }
 
 export function UserAccessLogs({ userId }: { userId: number }) {
-  const [view, setView] = useState<'node' | 'subscribe' | 'login'>('node');
+  const [view, setView] = useState<'node' | 'subscribe'>('node');
   return (
     <>
       <div style={{ marginBottom: 12 }}>
-        <Segmented size="sm" value={view} onChange={setView} options={[{ value: 'node', label: '节点连接' }, { value: 'subscribe', label: '订阅拉取' }, { value: 'login', label: '登录记录' }]} />
+        <Segmented size="sm" value={view} onChange={setView} options={[{ value: 'node', label: '节点连接' }, { value: 'subscribe', label: '订阅拉取' }]} />
       </div>
-      {view === 'node' ? <NodeConnections userId={userId} /> : view === 'subscribe' ? <SubscribePulls userId={userId} /> : <UserLogins userId={userId} />}
+      {view === 'node' ? <NodeConnections userId={userId} /> : <SubscribePulls userId={userId} />}
     </>
   );
 }

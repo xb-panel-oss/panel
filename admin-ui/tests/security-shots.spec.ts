@@ -61,6 +61,17 @@ const user = {
   uuid: '7f3c1a2e-5d0b-4c11-9b77-2a1d3e4f5a6b', token: 'a1b2c3d4e5f6', created_at: now - 86400 * 90, last_login_at: now - 3600, invite_user: null, remarks: null, is_admin: false, is_staff: false,
 };
 
+const PHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+const PC = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+const userLogins = [
+  ['token', '自动登录', true, 3600, '203.0.113.11', '中国 广东省 广州市', PHONE],
+  ['token', '自动登录', true, 3600 * 26, '203.0.113.11', '中国 广东省 广州市', PHONE],
+  ['password', '密码登录', true, 3600 * 50, '198.51.100.3', '中国 浙江省 杭州市', PC],
+  ['password', '密码登录', false, 3600 * 50 + 40, '198.51.100.3', '中国 浙江省 杭州市', PC],
+  ['token', '自动登录', true, 3600 * 75, '203.0.113.11', '中国 广东省 广州市', PHONE],
+  ['mail_link', '邮件链接登录', true, 86400 * 5, '203.0.113.11', '中国 广东省 广州市', PHONE],
+].map(([method, method_name, success, ago, ip, region, ua], i) => ({ id: 100 - i, user_id: 21, email: 'share-king@example.com', method, method_name, success, ip, region, ua, is_admin: false, created_at: now - Number(ago) }));
+
 async function setup(page: Page, theme: string, opts: { twoFactor?: 'off' | 'on' | 'pending' } = {}) {
   await page.addInitScript((t) => {
     localStorage.setItem('XBOARD_ACCESS_TOKEN', JSON.stringify({ value: 'Bearer x', time: Date.now(), expire: Date.now() + 86400000 }));
@@ -82,6 +93,7 @@ async function setup(page: Page, theme: string, opts: { twoFactor?: 'off' | 'on'
       '/risk/shared': [], '/risk/traffic': [], '/risk/invite': [], '/risk/register-ip': [],
       '/user/getUserInfoById': user,
       '/user/subscribeLog': userSubs,
+      '/user/nodeConnectionLog': { ips_24h: 0, ips_7d: 0, list: [] },
       '/alert/fetch': [],
       '/plan/fetch': [{ id: 2, name: '标准套餐', prices: {} }],
       '/server/group/fetch': [{ id: 1, name: '默认' }],
@@ -90,6 +102,9 @@ async function setup(page: Page, theme: string, opts: { twoFactor?: 'off' | 'on'
     if (path === '/security/login-log') {
       const rows = url.searchParams.get('user_id') ? loginLogs.slice(1, 4) : loginLogs;
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: rows, total: rows.length }) });
+    }
+    if (path === '/user/loginLog') {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: userLogins, total: 23 }) });
     }
     if (path === '/balance/logs') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: balanceLogs, total: 412 }) });
     if (path === '/user/fetch') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [user], total: 1 }) });
@@ -117,6 +132,12 @@ for (const [theme, label] of [['soft', '活泼柔和'], ['classic', '企业经�
       await page.getByText('share-king@example.com').first().waitFor();
       await settle(page);
       await page.screenshot({ path: `${DIR}/手机-订阅泄露-${label}.png`, fullPage: true });
+      await page.goto('/assets/admin-next/#/users');
+      await page.getByText('share-king@example.com').first().click();
+      await page.getByRole('tab', { name: '登录日志' }).click();
+      await page.getByText('邮件链接登录').waitFor();
+      await settle(page);
+      await page.screenshot({ path: `${DIR}/手机-用户详情-登录日志-${label}.png` });
       return;
     }
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -137,10 +158,19 @@ for (const [theme, label] of [['soft', '活泼柔和'], ['classic', '企业经�
     await settle(page);
     await page.screenshot({ path: `${DIR}/异常用户-订阅泄露-${label}.png`, fullPage: true });
 
+    await page.goto('/assets/admin-next/#/users');
+    await page.getByText('share-king@example.com').first().click();
+    await page.getByRole('tab', { name: '登录日志' }).click();
+    await page.getByText('邮件链接登录').waitFor();
+    await settle(page);
+    await page.screenshot({ path: `${DIR}/用户详情-登录日志-${label}.png` });
+
     if (theme === 'soft') {
+      await page.goto('about:blank');
       await page.goto('/assets/admin-next/#/users');
       await page.getByText('share-king@example.com').first().click();
-      await page.getByRole('tab', { name: '订阅与登录' }).click();
+      await page.getByRole('tab', { name: '订阅与连接' }).click();
+      await page.getByText('订阅拉取', { exact: true }).click();
       await page.getByText('7 天内不同 IP').waitFor();
       await settle(page);
       await page.screenshot({ path: `${DIR}/用户详情-订阅拉取-${label}.png` });

@@ -130,6 +130,8 @@ class AuthController extends Controller
                 ], 400);
             }
 
+            $user->last_login_at = time();
+            $user->save();
             LoginLogService::record($user, LoginLogService::METHOD_MAIL_LINK, true, $request);
             $authService = new AuthService($user);
 

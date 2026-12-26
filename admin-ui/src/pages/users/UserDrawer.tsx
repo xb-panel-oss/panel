@@ -12,10 +12,10 @@ import { ExpireCell, TrafficCell } from './cells';
 import { UserTagEditor } from './UserTags';
 import { UserEditForm } from './UserEditForm';
 import { UserTimeline } from './UserTimeline';
-import { UserAccessLogs, UserBalanceLog } from './UserLogs';
+import { UserAccessLogs, UserBalanceLog, UserLogins } from './UserLogs';
 import { UserSpeed } from './UserSpeed';
 
-export type DrawerTab = 'overview' | 'edit' | 'orders' | 'timeline' | 'traffic' | 'reset' | 'balance' | 'access' | 'speed';
+export type DrawerTab = 'overview' | 'edit' | 'orders' | 'timeline' | 'traffic' | 'reset' | 'balance' | 'access' | 'logins' | 'speed';
 
 const COMMISSION_TYPE: Record<number, string> = { 0: '跟随系统设置', 1: '循环返利', 2: '首次返利' };
 
@@ -106,12 +106,13 @@ export function UserDrawer({ userId, initialTab, onClose, onChanged, onDeleted, 
               { value: 'overview', label: '概览' },
               { value: 'edit', label: '编辑资料' },
               { value: 'orders', label: '订单' },
+              { value: 'logins', label: '登录日志' },
               { value: 'timeline', label: '时间线' },
               { value: 'traffic', label: '流量记录' },
               { value: 'reset', label: '流量重置' },
               { value: 'speed', label: '网速' },
               { value: 'balance', label: '余额流水' },
-              { value: 'access', label: '订阅与登录' },
+              { value: 'access', label: '订阅与连接' },
             ]}
           />
           {tab === 'overview' && (
@@ -135,6 +136,7 @@ export function UserDrawer({ userId, initialTab, onClose, onChanged, onDeleted, 
           {tab === 'reset' && <TrafficReset user={user} onDone={changed} />}
           {tab === 'balance' && <UserBalanceLog userId={user.id} email={user.email} />}
           {tab === 'access' && <UserAccessLogs userId={user.id} />}
+          {tab === 'logins' && <UserLogins userId={user.id} />}
           {tab === 'speed' && <UserSpeed userId={user.id} />}
         </>
       )}
@@ -168,7 +170,7 @@ function Overview({ user, actions, onTagsSaved }: { user: User; actions: React.R
           ['设备限制', user.device_limit ? `${user.device_limit} 台` : '不限'],
           ['限速', user.speed_limit ? `${user.speed_limit} Mbps` : '不限'],
           ['在线设备', `${user.online_count ?? 0} 台${user.online_ips?.length ? `（${user.online_ips.join('、')}）` : ''} · ${user.t ? `最后在线 ${formatRelative(user.t)}` : '从未在线'}`],
-          ['订阅设备', `近 7 天 ${user.subscribe_devices ?? 0} 台（明细见「订阅与登录」）`],
+          ['订阅设备', `近 7 天 ${user.subscribe_devices ?? 0} 台（明细见「订阅与连接」）`],
           ['上次流量重置', formatDate(user.last_reset_at)],
           ['下次流量重置', formatDate(user.next_reset_at)],
         ]}
@@ -183,7 +185,7 @@ function Overview({ user, actions, onTagsSaved }: { user: User; actions: React.R
           ['专享折扣', user.discount != null ? `${user.discount}%` : '无'],
           ['邀请人', user.invite_user ? `${user.invite_user.email}（#${user.invite_user.id}）` : '无'],
           ['注册时间', formatDate(user.created_at)],
-          ['最后登录', user.last_login_at ? `${formatDate(user.last_login_at)}${user.last_login_ip ? ` · ${user.last_login_ip}` : ''}` : '从未'],
+          ['最后登录', user.last_login_at ? `${formatRelative(user.last_login_at)}（${formatDate(user.last_login_at)}）${user.last_login_ip ? ` · ${user.last_login_ip}` : ''}` : '从未'],
           ['UUID', <span className="mono">{user.uuid}</span>],
           ['Token', <span className="mono">{user.token}</span>],
           user.telegram_id ? ['Telegram ID', String(user.telegram_id)] : null,
