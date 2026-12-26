@@ -65,7 +65,7 @@ class CityGuardTest extends TestCase
             }
             DB::table('v2_ip_city_cache')->insertOrIgnore([
                 'ip' => $ip,
-                'city_key' => $sameCity ? '中国|北京' : '中国|城市' . $i,
+                'city_key' => $sameCity ? '中国|北京|北京' : '中国|省份' . $i . '|城市' . $i,
                 'hosting' => $hosting ? 1 : 0,
                 'checked_at' => time(),
             ]);
@@ -190,10 +190,60 @@ class CityGuardTest extends TestCase
 
     public function test_city_key_normalization(): void
     {
-        $this->assertSame('中国|北京', CityGuardService::cityKey('中国', '北京市', '西城区'));
-        $this->assertSame('中国|北京', CityGuardService::cityKey('中国', '北京市', '北京'));
-        $this->assertSame('中国|广州', CityGuardService::cityKey('中国', '广东省', '广州市'));
-        $this->assertSame('中国|香港', CityGuardService::cityKey('中国', '香港特别行政区', '香港'));
+        $this->assertSame('中国|北京|北京', CityGuardService::cityKey('中国', '北京市', '西城区'));
+        $this->assertSame('中国|北京|北京', CityGuardService::cityKey('中国', '北京市', '北京'));
+        $this->assertSame('中国|广东|广州', CityGuardService::cityKey('中国', '广东省', '广州市'));
+        $this->assertSame('中国|广东|桂城', CityGuardService::cityKey('中国', '广东省', '桂城'));
+        $this->assertSame('中国|香港|香港', CityGuardService::cityKey('中国', '香港特别行政区', '香港'));
         $this->assertNull(CityGuardService::cityKey('中国', '', ''));
+        // 计数键：中国按省份合并，境外按城市，旧格式不计
+        $this->assertSame('中国|广东', CityGuardService::countKey('中国|广东|佛山'));
+        $this->assertSame('中国|广东', CityGuardService::countKey('中国|广东|桂城'));
+        $this->assertSame('日本|东京', CityGuardService::countKey('日本|东京都|东京'));
+        $this->assertNull(CityGuardService::countKey('中国|北京'));
+        $this->assertNull(CityGuardService::countKey(null));
+    }
+
+    public function test_same_province_cities_merged_not_touched(): void
+    {
+        // 佛山用户误报复现：佛山+桂城(区镇)+广州同属广东，合并为 1，不触发
+        $user = $this->user();
+        $keys = ['中国|广东|佛山', '中国|广东|桂城', '中国|广东|广州', '中国|广东|深圳', '中国|广东|东莞', '中国|广东|中山', '中国|广东|珠海', '中国|广东|惠州'];
+        foreach ($keys as $i => $key) {
+            $ip = '45.20.0.' . ($i + 1);
+            NodeConnectionLog::create([
+                'user_id' => $user->id, 'node_id' => 1, 'ip' => $ip,
+                'first_seen_at' => time(), 'last_seen_at' => time(), 'seen_count' => 1,
+            ]);
+            DB::table('v2_ip_city_cache')->insertOrIgnore([
+                'ip' => $ip, 'city_key' => $key, 'hosting' => 0, 'checked_at' => time(),
+            ]);
+        }
+
+        CityGuardService::checkNode((int) $user->id);
+
+        $this->assertSame(0, CityGuardEvent::count());
+        $this->assertSame(1, (int) $user->refresh()->plan_id);
+    }
+
+    public function test_ipv6_not_counted(): void
+    {
+        // 电信 v6 误报北京：6 个 v6 分属 6 省也不计城市，不触发
+        $user = $this->user();
+        for ($i = 0; $i < 6; $i++) {
+            $ip = '240e:3b7:' . dechex($i + 1) . '::1';
+            NodeConnectionLog::create([
+                'user_id' => $user->id, 'node_id' => 1, 'ip' => $ip,
+                'first_seen_at' => time(), 'last_seen_at' => time(), 'seen_count' => 1,
+            ]);
+            DB::table('v2_ip_city_cache')->insertOrIgnore([
+                'ip' => $ip, 'city_key' => '中国|省份' . $i . '|城市' . $i, 'hosting' => 0, 'checked_at' => time(),
+            ]);
+        }
+
+        CityGuardService::checkNode((int) $user->id);
+
+        $this->assertSame(0, CityGuardEvent::count());
+        $this->assertSame(1, (int) $user->refresh()->plan_id);
     }
 }

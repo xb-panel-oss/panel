@@ -24,6 +24,12 @@ use Illuminate\Support\Facades\Schema;
  * 排除：机房/代理 IP（ip-api hosting/proxy 标记，经节点/WARP 访问不算所在地）、
  * 自有机器 IP（own_node_ips 设置 + 节点 host）、测试/管理员账号、已封号（手动封的不再触发）。
  *
+ * 防误报计数口径（2026-12-26 佛山用户误报后改）：
+ * - IPv6 不计城市：v6 段定位不可靠（电信 v6 常被定位到北京），只计 IPv4。
+ * - 中国 IP 按省份计数：同省城市/区/镇（佛山/桂城/广州）合并为 1，
+ *   区镇级地名与相邻城市不再拆开虚增；境外按城市计数。
+ *   全国探针横跨多省仍可触发，正常用户同省活动不会误伤。
+ *
  * 触发点：订阅拉取 / 节点连接记录落库之后。开关 admin_setting
  * city_guard_mode = off/observe/enforce，默认 enforce；observe 只记录事件。
  * 城市阈值 city_guard_city_limit 默认 5（>5 触发）。
@@ -101,8 +107,9 @@ class CityGuardService
             $since = max($now - self::WINDOW_SECONDS, $lastActionAt);
 
             $ips = self::recentIps($userId, $source, $since);
-            // 预筛：IP 数连城市阈值+1 都不到，不可能横跨 >阈值城市，省掉城市解析
-            if (count($ips) <= self::cityLimit()) {
+            // 预筛：IPv6 不计城市，只看 IPv4 数；连阈值+1 都不到不可能触发，省掉城市解析
+            $ipv4Count = count(array_filter($ips, fn ($ip) => filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false));
+            if ($ipv4Count <= self::cityLimit()) {
                 return;
             }
 
@@ -114,8 +121,13 @@ class CityGuardService
                     continue;
                 }
                 $countedIps[] = $ip;
-                if ($info['city'] !== null && $info['city'] !== '') {
-                    $cities[$info['city']] = true;
+                // IPv6 定位不可靠（常误报北京），不计城市
+                if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false) {
+                    continue;
+                }
+                $countKey = self::countKey($info['city']);
+                if ($countKey !== null) {
+                    $cities[$countKey] = true;
                 }
             }
 
@@ -168,7 +180,10 @@ class CityGuardService
         $missing = [];
         $rows = DB::table('v2_ip_city_cache')->whereIn('ip', $ips)->get();
         foreach ($rows as $row) {
-            if (time() - (int) $row->checked_at <= self::CITY_CACHE_TTL) {
+            // 旧格式缓存（国家|城市，无省份）视为失效重查，否则同省合并无从判定
+            $fresh = time() - (int) $row->checked_at <= self::CITY_CACHE_TTL
+                && ($row->city_key === null || substr_count((string) $row->city_key, '|') === 2);
+            if ($fresh) {
                 $out[$row->ip] = ['city' => $row->city_key, 'hosting' => (bool) $row->hosting, 'proxy' => (bool) $row->proxy];
             } else {
                 $missing[] = $row->ip;
@@ -249,15 +264,20 @@ class CityGuardService
     }
 
     /**
-     * 城市归一化：直辖市只记市名（避免「北京 vs 西城区」拆成两城），
-     * 其余去 市/区/县/镇 后缀，键带国家避免同名城市跨国合并。
+     * 城市归一化键：「国家|省份|城市」。
+     * 直辖市省份=市名（避免「北京 vs 西城区」拆开）；区/县/镇后缀去掉，
+     * 区镇级地名（如桂城）保留原名，计数时按省份合并（见 countKey）。
      */
     public static function cityKey(string $country, string $region, string $city): ?string
     {
+        $country = trim($country);
         $municipalities = ['北京', '上海', '天津', '重庆'];
         $regionName = preg_replace('/(特别行政区|壮族自治区|回族自治区|维吾尔自治区|自治区|省|市)$/u', '', trim($region)) ?? '';
+        if ($country === '' || $country === '0') {
+            return null;
+        }
         if (in_array($regionName, $municipalities, true)) {
-            return trim($country) . '|' . $regionName;
+            return $country . '|' . $regionName . '|' . $regionName;
         }
         $name = trim($city);
         if ($name === '') {
@@ -267,7 +287,27 @@ class CityGuardService
         if ($name === '' || $name === '0') {
             return null;
         }
-        return trim($country) . '|' . $name;
+        return $country . '|' . $regionName . '|' . $name;
+    }
+
+    /**
+     * 计数键：中国按省份（同省城市/区镇合并为 1，防相邻城市与区镇地名误报），
+     * 境外按城市。旧格式（国家|城市）无省份信息，返回 null 不计（缓存会重查刷新）。
+     */
+    public static function countKey(?string $cityKey): ?string
+    {
+        if ($cityKey === null || $cityKey === '') {
+            return null;
+        }
+        $parts = explode('|', $cityKey);
+        if (count($parts) !== 3) {
+            return null;
+        }
+        [$country, $region, $city] = $parts;
+        if ($country === '中国') {
+            return $region !== '' ? '中国|' . $region : '中国|' . $city;
+        }
+        return $country . '|' . $city;
     }
 
     /** @param string[] $ips @param string[] $cities */

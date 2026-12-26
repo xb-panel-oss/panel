@@ -53,7 +53,7 @@ class SubscribeGuardTest extends TestCase
     private function seedIp(string $ip, bool $hosting = false, bool $proxy = false): void
     {
         DB::table('v2_ip_city_cache')->insertOrIgnore([
-            'ip' => $ip, 'city_key' => '中国|北京',
+            'ip' => $ip, 'city_key' => '中国|北京|北京',
             'hosting' => $hosting ? 1 : 0, 'proxy' => $proxy ? 1 : 0,
             'checked_at' => time(),
         ]);
