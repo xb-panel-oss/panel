@@ -57,39 +57,8 @@ class RegisterService
             }
         }
 
-        // 注册黑名单（IP / 邮箱域名）
-        if ($blocked = BlacklistService::check($request->ip(), $emailIdentity)) {
+        if ($blocked = $this->checkEligibility((string) $request->input('email'), $request->ip())) {
             return [false, $blocked];
-        }
-
-        // 检查邮箱白名单
-        if ((int) admin_setting('email_whitelist_enable', 0)) {
-            if (
-                !Helper::emailSuffixVerify(
-                    $request->input('email'),
-                    admin_setting('email_whitelist_suffix', Dict::EMAIL_WHITELIST_SUFFIX_DEFAULT)
-                )
-            ) {
-                return [false, [400, __('Email suffix is not in the Whitelist')]];
-            }
-        }
-
-        // 检查Gmail限制
-        if ((int) admin_setting('email_gmail_limit_enable', 0)) {
-            $prefix = explode('@', $request->input('email'))[0];
-            if (strpos($prefix, '.') !== false || strpos($prefix, '+') !== false) {
-                return [false, [400, __('Gmail alias is not supported')]];
-            }
-        }
-
-        // 检查是否关闭注册
-        if ((int) admin_setting('stop_register', 0)) {
-            return [false, [400, __('Registration has closed')]];
-        }
-
-        // 用户规模：付费用户满员时关闭新用户注册（邀请码也不例外）
-        if (CapacityService::registerClosed()) {
-            return [false, [400, CapacityService::closedMessage()]];
         }
 
         // 检查邀请码要求
@@ -119,6 +88,52 @@ class RegisterService
         }
 
         return [true, null];
+    }
+
+    /**
+     * 这个邮箱和 IP 现在能不能开新账号（黑名单、邮箱限制、停止注册、付费用户满员）。
+     * 普通注册和星屿AI互通自动建号共用。
+     *
+     * @return array|null 能注册返回 null，否则返回 [状态码, 提示]
+     */
+    public function checkEligibility(string $email, ?string $ip): ?array
+    {
+        // 注册黑名单（IP / 邮箱域名）
+        if ($blocked = BlacklistService::check($ip, User::normalizeEmail($email))) {
+            return $blocked;
+        }
+
+        // 检查邮箱白名单
+        if ((int) admin_setting('email_whitelist_enable', 0)) {
+            if (
+                !Helper::emailSuffixVerify(
+                    $email,
+                    admin_setting('email_whitelist_suffix', Dict::EMAIL_WHITELIST_SUFFIX_DEFAULT)
+                )
+            ) {
+                return [400, __('Email suffix is not in the Whitelist')];
+            }
+        }
+
+        // 检查Gmail限制
+        if ((int) admin_setting('email_gmail_limit_enable', 0)) {
+            $prefix = explode('@', $email)[0];
+            if (strpos($prefix, '.') !== false || strpos($prefix, '+') !== false) {
+                return [400, __('Gmail alias is not supported')];
+            }
+        }
+
+        // 检查是否关闭注册
+        if ((int) admin_setting('stop_register', 0)) {
+            return [400, __('Registration has closed')];
+        }
+
+        // 用户规模：付费用户满员时关闭新用户注册（邀请码也不例外）
+        if (CapacityService::registerClosed()) {
+            return [400, CapacityService::closedMessage()];
+        }
+
+        return null;
     }
 
     /**

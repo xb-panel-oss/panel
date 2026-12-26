@@ -51,6 +51,7 @@
     link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
     shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+    spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4c.7 4.6 2.4 6.3 7 7-4.6.7-6.3 2.4-7 7-.7-4.6-2.4-6.3-7-7 4.6-.7 6.3-2.4 7-7z"/><path d="M18.5 15.5c.3 1.8 1 2.5 2.8 2.8-1.8.3-2.5 1-2.8 2.8-.3-1.8-1-2.5-2.8-2.8 1.8-.3 2.5-1 2.8-2.8z"/></svg>',
     bolt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg>',
     chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>',
     palette: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1.2"/><circle cx="17.5" cy="10.5" r="1.2"/><circle cx="8.5" cy="7.5" r="1.2"/><path d="M12 2a10 10 0 0 0 0 20c1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a6 6 0 0 0 6-6C22 5.8 17.5 2 12 2z"/></svg>',
@@ -589,7 +590,9 @@
         expire: Date.now() + 86400000 * 30
       }));
       document.cookie = 'sl_logged_in=1;path=/;max-age=2592000';
+      localStorage.removeItem(SSO_OPTOUT_KEY);
     } catch (e) {}
+    markMainLogin(true);
   }
 
   function clearToken() {
@@ -597,6 +600,7 @@
       localStorage.removeItem(TOKEN_KEY);
       document.cookie = 'sl_logged_in=;path=/;max-age=0';
     } catch (e) {}
+    markMainLogin(false);
   }
 
   function syncCookie() {
@@ -606,6 +610,195 @@
       if (t && !has) document.cookie = 'sl_logged_in=1;path=/;max-age=2592000';
       else if (!t && has) document.cookie = 'sl_logged_in=;path=/;max-age=0';
     } catch (e) {}
+    if (!!t !== hasCookie('xingyu_main_login')) markMainLogin(!!t);
+  }
+
+  /* -------------------- 星屿AI 互通登录 --------------------
+   * 两站各写一个「我这边已登录」的标记 cookie（只是标记，不含令牌），另一站看到就去换一次性票据自动登录。
+   * 域名写死，只在主域名上生效；备用入口域名读不到共享 cookie，不参与自动登录，手动点入口照常可用。
+   */
+  var MAIN_HOST = 'xingyu350.com';
+  var AI_ORIGIN = 'https://ai.xingyu350.com';
+  var SSO_PENDING_KEY = 'SL_SSO_PENDING';   // sessionStorage：登录后要继续去的 AI 站路径，10 分钟有效
+  var SSO_TRIED_KEY = 'SL_SSO_TRIED';       // sessionStorage：本标签页已试过自动登录，防循环
+  var SSO_BACK_KEY = 'SL_SSO_BACK';         // sessionStorage：自动登录前想看的页面
+  var SSO_OPTOUT_KEY = 'SL_SSO_OPTOUT';     // localStorage：主动退出或被下线后不自动登录，下次登录成功清除
+  var SSO_ERRORS = {
+    expired: '登录链接已过期，请重新从星屿AI进入，或直接登录',
+    unverified: '你的星屿AI账号还没有验证邮箱，请先用密码登录主站',
+    unlinked: '星屿AI绑定的主站账号已不存在，请用其他账号登录或联系客服',
+    blocked: '当前网络环境受限，请稍后再试或联系客服',
+    register: '暂时不能自动创建主站账号，已有账号请直接登录',
+    banned: '你的主站账号已被停用，如有疑问请联系客服',
+    admin: '管理员账号不支持互通登录，请用密码登录'
+  };
+
+  function hasCookie(name) {
+    return ('; ' + document.cookie + ';').indexOf('; ' + name + '=1;') !== -1;
+  }
+  function markMainLogin(on) {
+    if (location.hostname !== MAIN_HOST) return;
+    try { document.cookie = 'xingyu_main_login=' + (on ? '1' : '') + '; domain=' + MAIN_HOST + '; path=/; max-age=' + (on ? 2592000 : 0) + '; SameSite=Lax; Secure'; } catch (e) {}
+  }
+  // 只接受以单个 / 开头的 AI 站内路径
+  function safeAiPath(p) {
+    p = String(p || '');
+    return p.length <= 1024 && /^\/(?!\/)[^\\\x00-\x20]*$/.test(p) ? p : '/';
+  }
+  function withTimeout(promise, ms) {
+    return Promise.race([promise, new Promise(function (_, reject) {
+      setTimeout(function () { reject(new Error('请求超时')); }, ms);
+    })]);
+  }
+
+  // 换一张票据，返回带票据的 AI 站地址；域名不对就当失败
+  function fetchAiUrl(path) {
+    return withTimeout(api('user/sso/aiUrl'), 6000).then(function (r) {
+      var url = r && r.data && r.data.url;
+      if (typeof url !== 'string' || url.indexOf(AI_ORIGIN + '/') !== 0) throw new Error('星屿AI暂时不可用');
+      return url + (path && path !== '/' ? '&redirect=' + encodeURIComponent(path) : '');
+    });
+  }
+
+  var aiOpening = false;
+  // 站内入口：登录着就带票据过去；换票据失败也照样打开 AI 站首页，只是要自己登录
+  function openAi() {
+    if (aiOpening) return;
+    aiOpening = true;
+    setTimeout(function () { aiOpening = false; }, 6000);
+    fetchAiUrl('/').then(function (url) { location.href = url; }, function (e) {
+      aiOpening = false;
+      if (!e.authExpired) location.href = AI_ORIGIN + '/';
+    });
+  }
+
+  // 跳转途中的过渡页。始终留一个「不等了」的按钮，对方打不开时不会卡住
+  function renderSsoWait(text, skipText, onSkip) {
+    var root = document.getElementById('app');
+    if (!root) return;
+    document.body.classList.add('sl-ios-body', 'sl-auth-mode');
+    root.innerHTML = '<div class="sl-auth"><div class="sl-auth-bg" aria-hidden="true"><i></i><i></i><i></i><i></i></div>' +
+      '<div class="sl-auth-card sl-sso-wait" role="status">' +
+        '<span class="sl-sso-spin" aria-hidden="true"></span>' +
+        '<h1 class="sl-auth-title">' + esc(text) + '</h1>' +
+        '<button type="button" class="sl-af-link" id="sl-sso-skip">' + esc(skipText) + '</button>' +
+      '</div></div>';
+    document.getElementById('sl-sso-skip').addEventListener('click', onSkip);
+  }
+
+  // 登录着，带票据去 AI 站的指定路径。silent 时无论成败都回到 AI 站，不打断那边的浏览
+  function enterAi(path, silent) {
+    var done = false;
+    function stay(msg) {
+      if (done) return;
+      done = true;
+      try { window.stop(); } catch (e) {}
+      if (msg) toast(msg, true);
+      if (isAuthRoute(parseHash().route)) navigate(getToken() ? 'dashboard' : 'login'); else onRouteChange();
+    }
+    renderSsoWait('正在进入星屿AI…', '留在主站', function () { stay(''); });
+    fetchAiUrl(path).then(function (url) {
+      if (done) return;
+      location.replace(url);
+      setTimeout(function () { stay('星屿AI暂时打不开，请稍后再试'); }, 10000);
+    }, function (e) {
+      if (done) return;
+      if (silent) {
+        // 清掉标记，AI 站不会马上又跳过来；下次正常打开主站时会重新写上
+        markMainLogin(false);
+        location.replace(AI_ORIGIN + path);
+        setTimeout(function () { stay(''); }, 10000);
+        return;
+      }
+      if (e.authExpired) { savePendingAi(path); stay(''); return; }
+      stay('星屿AI暂时不可用，请稍后再试');
+    });
+  }
+
+  function savePendingAi(path) {
+    try { sessionStorage.setItem(SSO_PENDING_KEY, JSON.stringify({ path: path, at: Date.now() })); } catch (e) {}
+  }
+  function pendingAi() {
+    try {
+      var o = JSON.parse(sessionStorage.getItem(SSO_PENDING_KEY) || 'null');
+      if (o && Date.now() - o.at < 600000) return safeAiPath(o.path);
+      sessionStorage.removeItem(SSO_PENDING_KEY);
+    } catch (e) {}
+    return null;
+  }
+
+  // 登录/注册成功后：是从 AI 站过来登录的就接着去 AI 站，否则进 target
+  function afterLogin(target) {
+    state.ssoNote = '';
+    var path = pendingAi();
+    if (path) {
+      try { sessionStorage.removeItem(SSO_PENDING_KEY); } catch (e) {}
+      enterAi(path, false);
+      return;
+    }
+    navigateTo(target);
+  }
+
+  // 接入页 /?sso=ai&redirect=<AI 站路径>&silent=1。返回 true 表示已接管页面
+  function takeSsoRequest() {
+    var sp;
+    try { sp = new URLSearchParams(location.search); } catch (e) { return false; }
+    if (sp.get('sso') !== 'ai') return false;
+    var path = safeAiPath(sp.get('redirect'));
+    var silent = sp.get('silent') === '1';
+    // 参数用完就清掉，刷新或返回时不会再跳一次
+    try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
+    if (getToken()) { enterAi(path, silent); return true; }
+    if (silent) {
+      markMainLogin(false);
+      location.replace(AI_ORIGIN + path);
+      return true;
+    }
+    savePendingAi(path);
+    if (!isAuthRoute(parseHash().route)) { try { history.replaceState(null, '', location.pathname + '#/login'); } catch (e) {} }
+    return false;
+  }
+
+  // 没登录主站、但 AI 站登录着：去 AI 站换票据回来。每个标签页只试一次，返回 true 表示已接管页面
+  function tryAutoLogin() {
+    if (location.hostname !== MAIN_HOST || getToken() || !hasCookie('xingyu_ai_login')) return false;
+    var parsed = parseHash();
+    if (parsed.route === 'register' || parsed.route === 'reset-password') return false;
+    try {
+      var sp = new URLSearchParams(location.search);
+      if (['verify', 'code', 'sso', 'trade_status', 'out_trade_no'].some(function (k) { return sp.has(k) || k in parsed.query; })) return false;
+      if (parsed.query.sso_error || pendingAi() || localStorage.getItem(SSO_OPTOUT_KEY)) return false;
+      if (sessionStorage.getItem(SSO_TRIED_KEY)) return false;
+      sessionStorage.setItem(SSO_TRIED_KEY, '1');
+      if (sessionStorage.getItem(SSO_TRIED_KEY) !== '1') return false;
+      if (parsed.route !== 'login') sessionStorage.setItem(SSO_BACK_KEY, location.hash);
+    } catch (e) { return false; } // 存不了「已试过」就不跳，避免循环
+    var done = false;
+    function giveUp() {
+      if (done) return;
+      done = true;
+      try { window.stop(); } catch (e) {}
+      onRouteChange();
+    }
+    renderSsoWait('正在用星屿AI账号登录…', '用其他方式登录', giveUp);
+    // 先确认 AI 站活着再跳，它挂了时主站照常显示登录页
+    withTimeout(fetch(AI_ORIGIN + '/auth/xingyu/ping', { mode: 'cors', credentials: 'omit', cache: 'no-store' }), 2500).then(function (res) {
+      if (done) return;
+      if (!res.ok) { giveUp(); return; }
+      location.replace(AI_ORIGIN + '/auth/xingyu/start?silent=1');
+      setTimeout(giveUp, 10000);
+    }, giveUp);
+    return true;
+  }
+
+  function renderHomeAi() {
+    return (
+      '<button type="button" class="sl-aib" data-ai-go>' +
+        '<span class="sl-aib-icon" aria-hidden="true">' + ICONS.spark + '</span>' +
+        '<span class="sl-aib-text"><b>星屿AI · ChatGPT 会员卡密</b><span>用主站账号直接登录</span></span>' +
+        '<span class="sl-aib-btn">去看看</span>' +
+      '</button>'
+    );
   }
 
   /* -------------------- Theme & Palette -------------------- */
@@ -975,6 +1168,8 @@
           // 登录态失效（被其它设备「登出其他设备」、会话被后台删除、令牌过期等）：清掉本地令牌并回到登录页，
           // 否则令牌一直留在本地，每个页面都报「未登录或登陆已过期」，连「退出登录」所在的个人页都打不开
           clearToken();
+          // 被「登出其他设备」踢下线、改过密码等：不能靠 AI 站的登录又自动登回来
+          try { localStorage.setItem(SSO_OPTOUT_KEY, '1'); } catch (e) {}
           state.sub = null; state.info = null;
           if (!isAuthRoute(state.route)) {
             if (!state.authExpiredToastAt || Date.now() - state.authExpiredToastAt > 3000) {
@@ -3194,11 +3389,15 @@
         '<div class="sl-auth-card">' +
           '<div class="sl-auth-brand"><span class="sl-auth-logo">' + BRAND_MARK_SVG + '</span><span>' + esc(siteTitle()) + '</span></div>' +
           bar + top +
+          (state.ssoNote ? '<p class="sl-sso-note is-warn" role="alert">' + esc(state.ssoNote) + '</p>'
+            : (pendingAi() && mode !== 'reset' ? '<p class="sl-sso-note">' + (mode === 'login' ? '登录' : '注册') + '后会自动进入星屿AI</p>' : '')) +
           '<form id="sl-auth-form" class="sl-auth-form sl-auth-step-' + authFlow.step + '" data-step="' + authFlow.step + '">' +
             renderAuthStep(mode, authFlow.step) +
           '</form>' +
           (mode === 'login' ? '<p class="sl-auth-foot">还没有账号？<button type="button" data-auth-nav="register">免费注册</button></p>'
             : (mode === 'register' && stepIdx === 0 ? '<p class="sl-auth-foot">已有账号？<button type="button" data-auth-nav="login">直接登录</button></p>' : '')) +
+          (stepIdx === 0 && mode !== 'reset'
+            ? '<a class="sl-auth-ai" href="' + AI_ORIGIN + '/">' + ICONS.spark + '<span><b>星屿AI</b> · ChatGPT 会员卡密</span><i aria-hidden="true">›</i></a>' : '') +
         '</div>' +
       '</div>'
     );
@@ -3422,7 +3621,7 @@
         '</div>';
     }
 
-    var activityHtml = renderHomeCampaign() + renderHomeTgPromo() + renderHomeActivities();
+    var activityHtml = renderHomeAi() + renderHomeCampaign() + renderHomeTgPromo() + renderHomeActivities();
     if (pst === 'none') return renderOnboarding(noticeHtml + activityHtml);
 
     return (
@@ -4933,7 +5132,7 @@
         '</div>' +
 
         '<div><div class="ios-section-title">常用</div><div class="ios-group">' +
-          profileRow('id="sl-xingyu-ai-btn"', '#7c5cd6', ICONS.star, '星屿AI', '<span class="sl-row-val">免登录直达</span>') +
+          profileRow('data-ai-go', 'var(--ios-accent)', ICONS.spark, '星屿AI', '<span class="sl-row-val">免登录直达</span>') +
           profileRow('data-nav="order"', 'var(--ios-accent)', ICONS.receipt, '我的订单', pendingCount ? '<span class="sl-row-val is-warn">' + pendingCount + ' 笔待支付</span>' : '') +
           profileRow('data-nav="activity"', '#b8533b', ICONS.star, '活动中心', activityList().some(function (a) { return activityStatus(a) === 'ongoing'; }) ? '<span class="sl-row-val">' + activityList().filter(function (a) { return activityStatus(a) === 'ongoing'; }).length + ' 个进行中</span>' : '') +
           profileRow('data-nav="invite"', 'var(--ios-green)', ICONS.gift, '邀请返佣与提现') +
@@ -7248,6 +7447,7 @@
             navItem('dashboard', '仪表盘', 'home') +
             navItem('activity', '活动中心', 'star') +
             navItem('knowledge', '使用文档', 'book') +
+            '<button type="button" class="sl-nav-item" data-ai-go>' + ICONS.spark + '<span>星屿AI</span><span class="ios-pill ios-pill-blue sl-nav-tag">ChatGPT 会员</span></button>' +
             '<div class="sl-nav-group">订阅与节点</div>' +
             navItem('plan', '购买订阅', 'bag') +
             navItem('node', '节点状态', 'globe', onlineNodes != null ? onlineNodes + ' 在线' : null) +
@@ -7690,7 +7890,7 @@
           authFlow.step = 'email'; authFlow.code = ''; authFlow.invite = '';
           setToken(authData);
           toast(mode === 'register' ? '注册成功，欢迎加入' : '欢迎回来');
-          navigate('dashboard');
+          afterLogin('#/dashboard');
         }).catch(function (err) {
           if (needCaptcha) captchaReset();
           // 验证码错误/过期：回到验证码那一步并标红，而不是停在密码页让人摸不着头脑
@@ -8033,13 +8233,7 @@
     });
     var giftBtn = document.getElementById('sl-gift-btn');
     if (giftBtn) giftBtn.addEventListener('click', openGiftCardSheet);
-    var aiBtn = document.getElementById('sl-xingyu-ai-btn');
-    if (aiBtn) aiBtn.addEventListener('click', function () {
-      api('user/sso/aiUrl').then(function (r) {
-        var url = r && r.data && r.data.url;
-        if (url) window.location.href = url; else toast('星屿AI暂时不可用', true);
-      }).catch(function (e) { toast(e.message || '星屿AI暂时不可用', true); });
-    });
+    document.querySelectorAll('[data-ai-go]').forEach(function (el) { el.addEventListener('click', openAi); });
     var tgBtn = document.getElementById('sl-tg-btn');
     if (tgBtn) tgBtn.addEventListener('click', openTelegramSheet);
     document.querySelectorAll('[data-theme-mode]').forEach(function (b) {
@@ -8098,6 +8292,7 @@
       logoutBtn.addEventListener('click', function () {
         confirmSheet('退出登录', '退出后需要重新输入邮箱和密码登录。已导入客户端的订阅不受影响，可以继续使用。', '确认退出', function () {
           clearToken();
+          try { localStorage.setItem(SSO_OPTOUT_KEY, '1'); } catch (e) {}
           state.sub = null; state.info = null;
           location.href = '/';
         });
@@ -8121,13 +8316,34 @@
       try { localStorage.setItem(INVITE_KEY, parsed.query.code); } catch (e) {}
       api('passport/comm/pv', { method: 'POST', noAuth: true, body: { invite_code: parsed.query.code } }).catch(function () {});
     }
+    if (parsed.route === 'login' && parsed.query && parsed.query.sso_error) {
+      state.ssoNote = SSO_ERRORS[parsed.query.sso_error] || SSO_ERRORS.expired;
+      if (getToken()) toast(state.ssoNote, true);
+      navigate(getToken() ? 'dashboard' : 'login');
+      return;
+    }
+    // 从 AI 站跳回来、但主站已经登录着：保持现在的账号，不被链接换成别人的
+    if (parsed.route === 'login' && parsed.query && parsed.query.verify && parsed.query.from === 'ai' && getToken()) {
+      navigate('dashboard');
+      return;
+    }
     if (parsed.route === 'login' && parsed.query && parsed.query.verify) {
       api('passport/auth/token2Login?verify=' + encodeURIComponent(parsed.query.verify), { noAuth: true }).then(function (r) {
         if (r.data && r.data.auth_data) {
           setToken(r.data.auth_data);
-          navigate(parsed.query.redirect || 'dashboard');
+          var back = null;
+          if (parsed.query.from === 'ai') {
+            try { back = sessionStorage.getItem(SSO_BACK_KEY); sessionStorage.removeItem(SSO_BACK_KEY); } catch (e) {}
+          }
+          afterLogin(back && back.indexOf('#/') === 0 ? back : '#/' + (parsed.query.redirect || 'dashboard'));
+          return;
         }
-      }).catch(function (e) { toast(e.message, true); });
+        throw new Error('登录响应异常');
+      }).catch(function (e) {
+        // 链接失效时回到登录页（或仍登录着的首页），不停在空白页
+        toast(e.message, true);
+        navigate(getToken() ? 'dashboard' : 'login');
+      });
       return;
     }
 
@@ -8230,7 +8446,7 @@
       if (Date.now() - state.dashLoadedAt >= DASH_AUTO_REFRESH_MS) refreshDashboardInBackground();
     }, 30000);
     setInterval(syncCookie, 5000);
-    onRouteChange();
+    if (!takeSsoRequest() && !tryAutoLogin()) onRouteChange();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
