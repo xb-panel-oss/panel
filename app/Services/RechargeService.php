@@ -189,6 +189,9 @@ class RechargeService
         if (!$payment) {
             throw new ApiException(__('Payment method is not available'));
         }
+        if ($payment->exceedsLimit((int) $order->amount)) {
+            throw new ApiException('该支付方式单笔限额 ¥' . number_format($payment->maxAmountCents() / 100, 0) . '，请换一种支付方式，或点右下角联系客服/提交工单处理');
+        }
         $handling = null;
         if ($payment->handling_fee_fixed || $payment->handling_fee_percent) {
             $handling = (int) round(($order->amount * ($payment->handling_fee_percent / 100)) + $payment->handling_fee_fixed);

@@ -174,6 +174,9 @@ class OrderController extends Controller
         if (!$payment || !$payment->enable || self::paymentExcludedForPlan($payment, (int) $order->plan_id)) {
             return $this->fail([400, __('Payment method is not available')]);
         }
+        if ($payment->exceedsLimit((int) $order->total_amount)) {
+            return $this->fail([400, '该支付方式单笔限额 ¥' . number_format($payment->maxAmountCents() / 100, 0) . '，请换一种支付方式，或点右下角联系客服/提交工单处理']);
+        }
         $paymentService = new PaymentService($payment->payment, $payment->id);
         $order->handling_amount = NULL;
         if ($payment->handling_fee_fixed || $payment->handling_fee_percent) {
@@ -242,18 +245,23 @@ class OrderController extends Controller
                 ->where('user_id', $request->user()->id)
                 ->first();
             if ($order) {
-                $methods = $methods->reject(fn ($m) => self::paymentExcludedForPlan($m, (int) $order->plan_id))->values();
+                $methods = $methods->reject(fn ($m) => self::paymentExcludedForPlan($m, (int) $order->plan_id)
+                    || $m->exceedsLimit((int) $order->total_amount))->values();
             }
         }
 
-        return $this->success($methods->map(fn ($m) => $m->only([
+        if ($request->input('trade_no') && $methods->isEmpty()) {
+            return $this->fail([400, '该订单金额暂无可用支付方式（单笔限额：支付宝 ¥200、微信 ¥500），请点右下角联系客服或提交工单处理']);
+        }
+
+        return $this->success($methods->map(fn ($m) => array_merge($m->only([
             'id',
             'name',
             'payment',
             'icon',
             'handling_fee_fixed',
             'handling_fee_percent'
-        ])));
+        ]), ['max_amount' => $m->maxAmountCents()])));
     }
 
     public function cancel(Request $request)
