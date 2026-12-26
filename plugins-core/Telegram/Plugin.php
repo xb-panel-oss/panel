@@ -8,6 +8,7 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Services\Plugin\AbstractPlugin;
 use App\Services\Plugin\HookManager;
+use App\Services\CityGuardService;
 use App\Services\TelegramCouponService;
 use App\Services\TelegramGroupAdmin;
 use App\Services\TelegramGroupFun;
@@ -165,6 +166,10 @@ class Plugin extends AbstractPlugin
    */
   protected function handleCallbackQuery(object $msg): bool
   {
+    // CityGuard 待审核按钮（处理/放行），只有管理员能点，服务内校验
+    if (CityGuardService::handleTelegramCallback($msg)) {
+      return true;
+    }
     if ($this->groupFun()->handleCallback($msg)) {
       return true;
     }

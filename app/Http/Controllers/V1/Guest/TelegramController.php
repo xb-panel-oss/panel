@@ -172,7 +172,7 @@ class TelegramController extends Controller
             'chat_id' => $message['chat']['id'] ?? $from['id'],
             'message_id' => $message['message_id'] ?? null,
             'message_type' => 'callback_query',
-            'text' => '',
+            'text' => (string) ($message['text'] ?? ''),
             'is_private' => ($message['chat']['type'] ?? 'private') === 'private',
             'chat_type' => $message['chat']['type'] ?? 'private',
             'from_id' => $from['id'],

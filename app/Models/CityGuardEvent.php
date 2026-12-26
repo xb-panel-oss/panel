@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $id
  * @property int $user_id
  * @property string $source subscribe 订阅拉取 / node 节点连接
- * @property string $action observe 只记录 / reset 重置订阅链接 / suspend 暂时取消订阅（不封号）；ban 为旧版封号记录
+ * @property string $action observe 只记录 / pending 待人工审核 / dismissed 审核放行 / reset 重置订阅链接 / suspend 暂时取消订阅（不封号）；ban 为旧版封号记录
  * @property int $ip_count 24h 内不同源 IP 数（已排除机房/自有 IP）
  * @property int $city_count 24h 内不同城市数
  * @property list<string>|null $ips
@@ -22,6 +22,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class CityGuardEvent extends Model
 {
     public const ACTION_OBSERVE = 'observe';
+    public const ACTION_PENDING = 'pending';
+    public const ACTION_DISMISSED = 'dismissed';
     public const ACTION_BAN = 'ban';
     public const ACTION_SUSPEND = 'suspend';
     public const ACTION_RESET = 'reset';

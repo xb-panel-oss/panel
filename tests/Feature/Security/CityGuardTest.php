@@ -15,9 +15,10 @@ use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 /**
- * 明显异常自动处理（1 小时窗口、>5 城市）：
- * 订阅拉取触发重置链接，节点连接触发暂时取消订阅（不封号）；机房 IP 不计、观察模式只记录、
- * 测试/管理员不触发。城市解析全部预置缓存，不打 ip-api。
+ * 明显异常检测（1 小时窗口、>5 城市）：触发只建待审核事件并 TG 提醒管理员，
+ * 不自动处理；审核点「处理」后订阅拉取重置链接、节点连接暂时取消订阅（不封号），
+ * 点「放行」不动订阅。机房 IP 不计、观察模式只记录、测试/管理员不触发。
+ * 城市解析全部预置缓存，不打 ip-api；测试未开 telegram_bot_enable，不真发 TG。
  */
 class CityGuardTest extends TestCase
 {
@@ -72,13 +73,28 @@ class CityGuardTest extends TestCase
         }
     }
 
-    public function test_node_over_five_cities_suspends_subscription_without_ban(): void
+    public function test_node_over_five_cities_pending_then_review_suspends_without_ban(): void
     {
         $user = $this->user();
         $this->seedIps($user, CityGuardService::SOURCE_NODE, 6);
 
         CityGuardService::checkNode((int) $user->id);
 
+        // 触发只建待审核事件，不自动取消订阅、不发邮件
+        $user->refresh();
+        $this->assertFalse((bool) $user->banned);
+        $this->assertSame(1, (int) $user->plan_id);
+        $this->assertSame(1024, (int) $user->transfer_enable);
+        $this->assertNull($user->order_restricted_at);
+        $event = CityGuardEvent::where('user_id', $user->id)->first();
+        $this->assertNotNull($event);
+        $this->assertSame(CityGuardEvent::ACTION_PENDING, $event->action);
+        $this->assertSame(6, $event->city_count);
+        Queue::assertNotPushed(SendEmailJob::class);
+
+        // 人工审核点「处理」后才暂时取消订阅（不封号）+ 限制下单 + 邮件
+        [$ok] = CityGuardService::review((int) $event->id, true);
+        $this->assertTrue($ok);
         $user->refresh();
         $this->assertFalse((bool) $user->banned);
         $this->assertNull($user->plan_id);
@@ -86,14 +102,11 @@ class CityGuardTest extends TestCase
         $this->assertNull($user->expired_at);
         $this->assertSame(0, (int) $user->transfer_enable);
         $this->assertNotNull($user->order_restricted_at);
-        $event = CityGuardEvent::where('user_id', $user->id)->first();
-        $this->assertNotNull($event);
-        $this->assertSame(CityGuardEvent::ACTION_SUSPEND, $event->action);
-        $this->assertSame(6, $event->city_count);
+        $this->assertSame(CityGuardEvent::ACTION_SUSPEND, $event->refresh()->action);
         Queue::assertPushed(SendEmailJob::class, 1);
     }
 
-    public function test_subscribe_over_five_cities_resets_link_and_mails(): void
+    public function test_subscribe_over_five_cities_pending_then_review_resets_link(): void
     {
         $user = $this->user();
         $oldUuid = $user->uuid;
@@ -102,14 +115,50 @@ class CityGuardTest extends TestCase
 
         CityGuardService::checkSubscribe((int) $user->id);
 
+        // 触发只待审核，链接不变、不发邮件
+        $user->refresh();
+        $this->assertSame($oldUuid, $user->uuid);
+        $this->assertSame($oldToken, $user->token);
+        $event = CityGuardEvent::where('user_id', $user->id)->first();
+        $this->assertNotNull($event);
+        $this->assertSame(CityGuardEvent::ACTION_PENDING, $event->action);
+        Queue::assertNotPushed(SendEmailJob::class);
+
+        [$ok] = CityGuardService::review((int) $event->id, true);
+        $this->assertTrue($ok);
         $user->refresh();
         $this->assertFalse((bool) $user->banned);
         $this->assertNotSame($oldUuid, $user->uuid);
         $this->assertNotSame($oldToken, $user->token);
         $this->assertSame(1, (int) $user->plan_id);
-        $event = CityGuardEvent::where('user_id', $user->id)->first();
-        $this->assertSame(CityGuardEvent::ACTION_RESET, $event->action);
+        $this->assertSame(CityGuardEvent::ACTION_RESET, $event->refresh()->action);
         Queue::assertPushed(SendEmailJob::class, 1);
+    }
+
+    public function test_review_dismiss_keeps_subscription_and_no_duplicate_pending(): void
+    {
+        $user = $this->user();
+        $this->seedIps($user, CityGuardService::SOURCE_NODE, 6);
+
+        CityGuardService::checkNode((int) $user->id);
+        $event = CityGuardEvent::where('user_id', $user->id)->first();
+        $this->assertNotNull($event);
+
+        // 待审核期间重复检查不建第二个事件
+        Cache::flush();
+        CityGuardService::checkNode((int) $user->id);
+        $this->assertSame(1, CityGuardEvent::where('user_id', $user->id)->count());
+
+        [$ok] = CityGuardService::review((int) $event->id, false);
+        $this->assertTrue($ok);
+        $this->assertSame(CityGuardEvent::ACTION_DISMISSED, $event->refresh()->action);
+        $this->assertSame(1, (int) $user->refresh()->plan_id);
+        Queue::assertNotPushed(SendEmailJob::class);
+
+        // 已审核的事件不能重复处理
+        [$okAgain] = CityGuardService::review((int) $event->id, true);
+        $this->assertFalse($okAgain);
+        $this->assertSame(1, (int) $user->refresh()->plan_id);
     }
 
     public function test_five_cities_not_touched(): void

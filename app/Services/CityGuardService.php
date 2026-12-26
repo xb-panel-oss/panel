@@ -14,12 +14,13 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * 明显异常自动处理（1 小时窗口、横跨 >5 个城市）：
- * - 订阅拉取源 IP >5 城市 → 重置订阅链接（token/uuid）+ 发邮件通知找客服。
- *   订阅链接多半泄露/被提交给测速服务，重置后旧链接立即失效，套餐不受影响。
- * - 节点连接源 IP >5 城市 → 暂时取消订阅（不封号）+ 打下单限制标记 + 发邮件找客服说明情况。
+ * 明显异常检测（1 小时窗口、横跨 >5 个城市/省份），触发后不自动处理：
+ * 先建待审核事件（pending）并通过 Telegram 机器人提醒管理员（邮箱/数量/省份列表/类型，
+ * 带「处理 / 放行」按钮），等人工审核决定，避免误报直接伤用户。
+ * - 订阅拉取源 IP >5 → 审核点「处理」后重置订阅链接（token/uuid）+ 发邮件通知找客服。
+ * - 节点连接源 IP >5 → 审核点「处理」后暂时取消订阅（不封号）+ 打下单限制标记 + 发邮件找客服。
  *   标记（order_restricted_at）在位期间不能下单，客服核实后手动清标记解除。
- *   节点被全国探针批量连接，继续放任会暴露入口 IP。
+ * - 点「放行」只记录 dismissed，不动订阅；同一批 IP 不会反复触发。
  *
  * 排除：机房/代理 IP（ip-api hosting/proxy 标记，经节点/WARP 访问不算所在地）、
  * 自有机器 IP（own_node_ips 设置 + 节点 host）、测试/管理员账号、已封号（手动封的不再触发）。
@@ -323,11 +324,19 @@ class CityGuardService
             return;
         }
 
+        // 已有待审核事件时不重复建、不重复提醒，等管理员处理完再说
+        if ($mode === self::MODE_ENFORCE && CityGuardEvent::where('user_id', $user->id)
+            ->where('source', $source)
+            ->where('action', CityGuardEvent::ACTION_PENDING)
+            ->exists()) {
+            return;
+        }
+
         $action = $mode !== self::MODE_ENFORCE
             ? CityGuardEvent::ACTION_OBSERVE
-            : ($source === self::SOURCE_NODE ? CityGuardEvent::ACTION_SUSPEND : CityGuardEvent::ACTION_RESET);
+            : CityGuardEvent::ACTION_PENDING;
 
-        CityGuardEvent::create([
+        $event = CityGuardEvent::create([
             'user_id' => $user->id,
             'source' => $source,
             'action' => $action,
@@ -339,6 +348,7 @@ class CityGuardService
         ]);
 
         Log::warning('CityGuard 触发', [
+            'event_id' => $event->id,
             'user_id' => $user->id,
             'email' => $user->email,
             'source' => $source,
@@ -348,39 +358,158 @@ class CityGuardService
             'cities' => $cities,
         ]);
 
-        if ($mode !== self::MODE_ENFORCE) {
-            return;
+        if ($mode === self::MODE_ENFORCE) {
+            self::notifyAdmins($event, $user, $cities);
         }
+    }
 
-        if ($source === self::SOURCE_NODE) {
-            self::mailSuspend($user, count($cities));
-            DB::transaction(function () use ($user) {
-                $locked = User::whereKey($user->id)->lockForUpdate()->first();
-                if (!$locked || $locked->banned || $locked->is_admin
-                    || in_array((int) $locked->id, self::EXCLUDE_IDS, true)) {
-                    return;
-                }
-                $locked->order_restricted_at = time();
-                $locked->plan_id = null;
-                $locked->group_id = null;
-                $locked->expired_at = null;
-                $locked->transfer_enable = 0;
-                $locked->save();
-            });
-        } else {
-            // 重置订阅链接：与防共享重置同一机制（uuid + token 一起换）
-            DB::transaction(function () use ($user) {
-                $locked = User::whereKey($user->id)->lockForUpdate()->first();
-                if (!$locked || $locked->banned || $locked->is_admin
-                    || in_array((int) $locked->id, self::EXCLUDE_IDS, true)) {
-                    return;
-                }
-                $locked->uuid = Helper::guid(true);
-                $locked->token = Helper::guid();
-                $locked->save();
-            });
-            self::mailReset($user, count($cities));
+    /**
+     * Telegram 提醒所有绑定了 Telegram 的管理员，带「处理 / 放行」按钮。
+     * 触发时不自动取消订阅/重置链接，等管理员点按钮人工审核。
+     *
+     * @param string[] $cities 计数键列表（如 中国|广东、美国|Los Angeles）
+     */
+    private static function notifyAdmins(CityGuardEvent $event, User $user, array $cities): void
+    {
+        try {
+            if (!admin_setting('telegram_bot_enable', 0)) {
+                return;
+            }
+            $admins = User::where('is_admin', 1)->whereNotNull('telegram_id')->get();
+            if ($admins->isEmpty()) {
+                Log::warning('CityGuard 待审核但无绑定 Telegram 的管理员', ['event_id' => $event->id]);
+                return;
+            }
+            $type = $event->source === self::SOURCE_NODE ? '节点连接' : '订阅拉取';
+            $places = array_map(fn ($c) => str_replace('中国|', '', (string) $c), $cities);
+            $text = implode("\n", [
+                '⚠️ CityGuard 待审核 #' . $event->id,
+                '邮箱：' . $user->email . '（uid ' . $user->id . '）',
+                '类型：' . $type,
+                '1 小时横跨 ' . count($cities) . ' 个省份/城市：' . implode('、', $places),
+                '源 IP ' . $event->ip_count . ' 个，时间 ' . date('Y-m-d H:i:s', (int) $event->created_at),
+                '尚未自动处理，请审核后点按钮决定。',
+            ]);
+            $actLabel = $event->source === self::SOURCE_NODE ? '✅ 处理：暂时取消订阅' : '✅ 处理：重置订阅链接';
+            $buttons = [[
+                ['text' => $actLabel, 'callback_data' => 'cg:' . $event->id . ':act'],
+                ['text' => '放行', 'callback_data' => 'cg:' . $event->id . ':dismiss'],
+            ]];
+            $tg = new TelegramService();
+            foreach ($admins as $admin) {
+                $tg->sendMessageWithButtons((int) $admin->telegram_id, $text, $buttons);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('CityGuard Telegram 提醒失败', ['event_id' => $event->id, 'error' => $e->getMessage()]);
         }
+    }
+
+    /**
+     * 人工审核待处理事件。$act=true 执行处理（节点→暂时取消订阅，订阅→重置链接），
+     * false 放行。返回 [是否成功, 结果说明]。
+     *
+     * @return array{0: bool, 1: string}
+     */
+    public static function review(int $eventId, bool $act): array
+    {
+        $event = CityGuardEvent::find($eventId);
+        if (!$event) {
+            return [false, '事件不存在'];
+        }
+        if ($event->action !== CityGuardEvent::ACTION_PENDING) {
+            return [false, '该事件已处理（' . $event->action . '）'];
+        }
+        $user = User::find($event->user_id);
+        if (!$user) {
+            $event->action = CityGuardEvent::ACTION_DISMISSED;
+            $event->save();
+            return [false, '用户不存在，已关闭事件'];
+        }
+        if (!$act) {
+            $event->action = CityGuardEvent::ACTION_DISMISSED;
+            $event->save();
+            Log::warning('CityGuard 审核放行', ['event_id' => $event->id, 'user_id' => $user->id]);
+            return [true, '已放行，未做处理'];
+        }
+        if ($event->source === self::SOURCE_NODE) {
+            self::applySuspend($user, (int) $event->city_count);
+            $event->action = CityGuardEvent::ACTION_SUSPEND;
+            $result = '已暂时取消订阅并限制下单，邮件已发';
+        } else {
+            self::applyReset($user, (int) $event->city_count);
+            $event->action = CityGuardEvent::ACTION_RESET;
+            $result = '已重置订阅链接，邮件已发';
+        }
+        $event->save();
+        Log::warning('CityGuard 审核处理', ['event_id' => $event->id, 'user_id' => $user->id, 'action' => $event->action]);
+        return [true, $result];
+    }
+
+    /**
+     * 处理 Telegram 按钮点击（callback_data = cg:{eventId}:act|dismiss）。
+     * 只有绑定了 Telegram 的管理员能点。返回是否已处理该回调。
+     */
+    public static function handleTelegramCallback(object $msg): bool
+    {
+        $data = (string) ($msg->callback_data ?? '');
+        if (!preg_match('/^cg:(\d+):(act|dismiss)$/', $data, $m)) {
+            return false;
+        }
+        $tg = new TelegramService();
+        $callbackId = (string) ($msg->callback_id ?? '');
+        $isAdmin = User::where('telegram_id', $msg->from_id ?? 0)->where('is_admin', 1)->exists();
+        if (!$isAdmin) {
+            $tg->answerCallbackQuery($callbackId, '只有管理员可以审核', true);
+            return true;
+        }
+        [$ok, $result] = self::review((int) $m[1], $m[2] === 'act');
+        $tg->answerCallbackQuery($callbackId, $result, !$ok);
+        if (!empty($msg->chat_id) && !empty($msg->message_id)) {
+            $original = trim((string) ($msg->text ?? ''));
+            $text = ($original !== '' ? $original . "\n" : '⚠️ CityGuard 待审核 #' . $m[1] . "\n")
+                . '—— 审核结果：' . $result . '（' . date('m-d H:i') . '）';
+            try {
+                $tg->editMessageText((int) $msg->chat_id, (int) $msg->message_id, $text, null);
+            } catch (\Throwable) {
+                // 改消息失败不影响审核结果
+            }
+        }
+        return true;
+    }
+
+    /** 审核确认后：暂时取消订阅（不封号）+ 下单限制标记 + 邮件 */
+    private static function applySuspend(User $user, int $cityCount): void
+    {
+        self::mailSuspend($user, $cityCount);
+        DB::transaction(function () use ($user) {
+            $locked = User::whereKey($user->id)->lockForUpdate()->first();
+            if (!$locked || $locked->banned || $locked->is_admin
+                || in_array((int) $locked->id, self::EXCLUDE_IDS, true)) {
+                return;
+            }
+            $locked->order_restricted_at = time();
+            $locked->plan_id = null;
+            $locked->group_id = null;
+            $locked->expired_at = null;
+            $locked->transfer_enable = 0;
+            $locked->save();
+        });
+    }
+
+    /** 审核确认后：重置订阅链接（uuid + token）+ 邮件，套餐不受影响 */
+    private static function applyReset(User $user, int $cityCount): void
+    {
+        DB::transaction(function () use ($user) {
+            $locked = User::whereKey($user->id)->lockForUpdate()->first();
+            if (!$locked || $locked->banned || $locked->is_admin
+                || in_array((int) $locked->id, self::EXCLUDE_IDS, true)) {
+                return;
+            }
+            $locked->uuid = Helper::guid(true);
+            $locked->token = Helper::guid();
+            $locked->save();
+        });
+        self::mailReset($user, $cityCount);
     }
 
     /** @return string[] 客服入口行 */
