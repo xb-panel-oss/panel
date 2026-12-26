@@ -179,9 +179,9 @@ class TelegramGroupGuard
     }
 
     /**
-     * 入群消息（欢迎 + 验证提示合并成一条）。
-     * $welcomeMembers：已验证/管理员，直接欢迎；$verifyMembers：已禁言，待私聊验证。
-     * 两组至少一组非空。
+     * 入群消息：只发验证提示，免验证成员不发纯欢迎。
+     * $welcomeMembers 保留参数兼容调用方，不再生成欢迎段；
+     * $verifyMembers：已禁言，待私聊验证。
      */
     /**
      * @param string $verifyExtra 待验证提示末尾追加的一句（如私聊领优惠码引导），空则不加
@@ -189,9 +189,6 @@ class TelegramGroupGuard
     public static function buildJoinText(array $welcomeMembers, array $verifyMembers, string $verifyExtra = ''): string
     {
         $parts = [];
-        if (!empty($welcomeMembers)) {
-            $parts[] = self::buildWelcomeText($welcomeMembers);
-        }
         if (!empty($verifyMembers)) {
             $parts[] = "👋 欢迎 " . self::mentions($verifyMembers) . " 加入星屿 StarLink 群组！\n\n"
                 . "🔐 为防广告号进群，新成员需要先完成验证才能发言（您已被暂时禁言）：\n"

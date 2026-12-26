@@ -451,10 +451,9 @@ class Plugin extends AbstractPlugin
   }
 
   /**
-   * 入群处理：删系统入群提示 + 欢迎/验证提示合并一条。
+   * 入群处理：删系统入群提示，只发新人验证提示。
    * 入群验证开启时，未绑定有效套餐的新人先禁言，私聊机器人发订阅链接
-   * 验证通过后自动解禁；已绑定有效套餐和管理员直接欢迎不禁言。
-   * 验证关闭时回退到纯欢迎。
+   * 验证通过后自动解禁；已绑定有效套餐和管理员免验证、不发纯欢迎消息。
    */
   public function handleNewMembers(object $msg): bool
   {
@@ -497,7 +496,7 @@ class Plugin extends AbstractPlugin
     $this->safeDeleteMessage($msg->chat_id, $msg->message_id);
     $promo = $this->couponPromo();
     $text = TelegramGroupGuard::buildJoinText(
-      $welcomeOn ? $welcomeMembers : [],
+      [],
       $verifyMembers,
       $promo->enabled()
         ? "🎁 还没开通套餐？绑定后私聊机器人发送「{$promo->keyword()}」，领一张只限本人使用的 {$promo->discountLabel()}优惠码。"

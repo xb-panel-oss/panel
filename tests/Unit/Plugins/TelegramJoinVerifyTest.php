@@ -197,9 +197,8 @@ class TelegramJoinVerifyTest extends TestCase
         $this->assertTrue($this->plugin->handleMessage(false, [$this->joinMsg(222)]));
         $this->assertSame([], $this->fake->muted);
         $this->assertSame([], TelegramGroupGuard::pendingVerifyForUser(222));
-        $this->assertCount(1, $this->fake->sent);
-        $this->assertStringContainsString('欢迎', $this->fake->sent[0]['text']);
-        $this->assertStringNotContainsString('禁言', $this->fake->sent[0]['text']);
+        // 免验证成员不发纯欢迎消息
+        $this->assertSame([], $this->fake->sent);
     }
 
     public function test_admin_joins_without_mute(): void
@@ -306,16 +305,14 @@ class TelegramJoinVerifyTest extends TestCase
         $this->assertSame([], TelegramGroupGuard::pendingVerifyForUser(111));
     }
 
-    public function test_verify_disabled_falls_back_to_plain_welcome(): void
+    public function test_verify_disabled_sends_no_welcome(): void
     {
         $this->plugin->setConfig(['group_join_verify_enable' => false]);
 
         $this->assertTrue($this->plugin->handleMessage(false, [$this->joinMsg(111)]));
         $this->assertSame([], $this->fake->muted);
         $this->assertSame([], TelegramGroupGuard::pendingVerifyForUser(111));
-        $this->assertCount(1, $this->fake->sent);
-        $this->assertStringContainsString('欢迎', $this->fake->sent[0]['text']);
-        $this->assertStringNotContainsString('禁言', $this->fake->sent[0]['text']);
+        $this->assertSame([], $this->fake->sent);
     }
 
     public function test_extract_subscribe_token_formats(): void

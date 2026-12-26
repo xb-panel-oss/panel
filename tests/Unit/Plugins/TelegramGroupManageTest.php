@@ -123,9 +123,9 @@ class TelegramGroupManageTest extends TestCase
         ], $overrides);
     }
 
-    public function test_new_member_welcome_and_service_message_deleted(): void
+    public function test_new_member_no_welcome_but_service_message_deleted(): void
     {
-        // 纯欢迎路径（入群验证关闭时）；验证开启的路径见 TelegramJoinVerifyTest
+        // 纯欢迎已去掉：免验证入群只删系统提示、不发消息
         $this->plugin->setConfig(['group_join_verify_enable' => false]);
         $msg = $this->groupMsg([
             'message_type' => 'new_members',
@@ -138,9 +138,7 @@ class TelegramGroupManageTest extends TestCase
 
         $this->assertTrue($this->plugin->handleMessage(false, [$msg]));
         $this->assertSame([['chatId' => -1001, 'messageId' => 500]], $this->fake->deleted);
-        $this->assertCount(1, $this->fake->sent);
-        $this->assertStringContainsString('[小明](tg://user?id=111)', $this->fake->sent[0]['text']);
-        $this->assertStringContainsString('t.me/starLink2817', $this->fake->sent[0]['text']);
+        $this->assertSame([], $this->fake->sent);
     }
 
     public function test_ad_message_deleted_and_third_strike_mutes(): void
