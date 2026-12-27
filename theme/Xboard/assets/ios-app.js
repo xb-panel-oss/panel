@@ -619,6 +619,7 @@
    */
   var MAIN_HOST = 'xingyu350.com';
   var AI_ORIGIN = 'https://ai.xingyu350.com';
+  var AI_SHOP_URL = 'https://www.16688.com.cn/shop/S107446';
   var SSO_PENDING_KEY = 'SL_SSO_PENDING';   // sessionStorage：登录后要继续去的 AI 站路径，10 分钟有效
   var SSO_TRIED_KEY = 'SL_SSO_TRIED';       // sessionStorage：本标签页已试过自动登录，防循环
   var SSO_BACK_KEY = 'SL_SSO_BACK';         // sessionStorage：自动登录前想看的页面
@@ -662,15 +663,7 @@
 
   var aiOpening = false;
   // 站内入口：登录着就带票据过去；换票据失败也照样打开 AI 站首页，只是要自己登录
-  function openAi() {
-    if (aiOpening) return;
-    aiOpening = true;
-    setTimeout(function () { aiOpening = false; }, 6000);
-    fetchAiUrl('/').then(function (url) { location.href = url; }, function (e) {
-      aiOpening = false;
-      if (!e.authExpired) location.href = AI_ORIGIN + '/';
-    });
-  }
+  function openAi() { location.href = AI_SHOP_URL; }
 
   // 跳转途中的过渡页。始终留一个「不等了」的按钮，对方打不开时不会卡住
   function renderSsoWait(text, skipText, onSkip) {
@@ -728,19 +721,11 @@
   }
 
   // 登录/注册成功后：是从 AI 站过来登录的就接着去 AI 站，否则进 target
-  function afterLogin(target) {
-    state.ssoNote = '';
-    var path = pendingAi();
-    if (path) {
-      try { sessionStorage.removeItem(SSO_PENDING_KEY); } catch (e) {}
-      enterAi(path, false);
-      return;
-    }
-    navigateTo(target);
-  }
+  function afterLogin(target) { navigateTo(target); }
 
   // 接入页 /?sso=ai&redirect=<AI 站路径>&silent=1。返回 true 表示已接管页面
-  function takeSsoRequest() {
+  function takeSsoRequest() { return false; // 互跳已下线
+    if (false) {
     var sp;
     try { sp = new URLSearchParams(location.search); } catch (e) { return false; }
     if (sp.get('sso') !== 'ai') return false;
@@ -759,8 +744,10 @@
     return false;
   }
 
+  }
   // 没登录主站、但 AI 站登录着：去 AI 站换票据回来。每个标签页只试一次，返回 true 表示已接管页面
-  function tryAutoLogin() {
+  function tryAutoLogin() { return false; // 互跳已下线
+    if (false) {
     if (location.hostname !== MAIN_HOST || getToken() || !hasCookie('xingyu_ai_login')) return false;
     var parsed = parseHash();
     if (parsed.route === 'register' || parsed.route === 'reset-password') return false;
@@ -791,11 +778,12 @@
     return true;
   }
 
+  }
   function renderHomeAi() {
     return (
       '<button type="button" class="sl-aib" data-ai-go>' +
         '<span class="sl-aib-icon" aria-hidden="true">' + ICONS.spark + '</span>' +
-        '<span class="sl-aib-text"><b>星屿AI · ChatGPT 会员卡密</b><span>用主站账号直接登录</span></span>' +
+        '<span class="sl-aib-text"><b>星屿AI · ChatGPT 会员卡密</b><span>ChatGPT / Gemini 会员卡密</span></span>' +
         '<span class="sl-aib-btn">去看看</span>' +
       '</button>'
     );
@@ -3390,14 +3378,14 @@
           '<div class="sl-auth-brand"><span class="sl-auth-logo">' + BRAND_MARK_SVG + '</span><span>' + esc(siteTitle()) + '</span></div>' +
           bar + top +
           (state.ssoNote ? '<p class="sl-sso-note is-warn" role="alert">' + esc(state.ssoNote) + '</p>'
-            : (pendingAi() && mode !== 'reset' ? '<p class="sl-sso-note">' + (mode === 'login' ? '登录' : '注册') + '后会自动进入星屿AI</p>' : '')) +
+            : (false && mode !== 'reset' ? '<p class="sl-sso-note">' + (mode === 'login' ? '登录' : '注册') + '后会自动进入星屿AI</p>' : '')) +
           '<form id="sl-auth-form" class="sl-auth-form sl-auth-step-' + authFlow.step + '" data-step="' + authFlow.step + '">' +
             renderAuthStep(mode, authFlow.step) +
           '</form>' +
           (mode === 'login' ? '<p class="sl-auth-foot">还没有账号？<button type="button" data-auth-nav="register">免费注册</button></p>'
             : (mode === 'register' && stepIdx === 0 ? '<p class="sl-auth-foot">已有账号？<button type="button" data-auth-nav="login">直接登录</button></p>' : '')) +
           (stepIdx === 0 && mode !== 'reset'
-            ? '<a class="sl-auth-ai" href="' + AI_ORIGIN + '/">' + ICONS.spark + '<span><b>星屿AI</b> · ChatGPT 会员卡密</span><i aria-hidden="true">›</i></a>' : '') +
+            ? '<a class="sl-auth-ai" href="' + AI_SHOP_URL + '">' + ICONS.spark + '<span><b>星屿AI</b> · ChatGPT 会员卡密</span><i aria-hidden="true">›</i></a>' : '') +
         '</div>' +
       '</div>'
     );
@@ -5132,7 +5120,7 @@
         '</div>' +
 
         '<div><div class="ios-section-title">常用</div><div class="ios-group">' +
-          profileRow('data-ai-go', 'var(--ios-accent)', ICONS.spark, '星屿AI', '<span class="sl-row-val">免登录直达</span>') +
+          profileRow('data-ai-go', 'var(--ios-accent)', ICONS.spark, '星屿AI', '<span class="sl-row-val">去看看</span>') +
           profileRow('data-nav="order"', 'var(--ios-accent)', ICONS.receipt, '我的订单', pendingCount ? '<span class="sl-row-val is-warn">' + pendingCount + ' 笔待支付</span>' : '') +
           profileRow('data-nav="activity"', '#b8533b', ICONS.star, '活动中心', activityList().some(function (a) { return activityStatus(a) === 'ongoing'; }) ? '<span class="sl-row-val">' + activityList().filter(function (a) { return activityStatus(a) === 'ongoing'; }).length + ' 个进行中</span>' : '') +
           profileRow('data-nav="invite"', 'var(--ios-green)', ICONS.gift, '邀请返佣与提现') +
