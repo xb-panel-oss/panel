@@ -26,6 +26,7 @@
                 </table>
             </td></tr>
             <tr><td style="font-size:15px;color:#52525b;line-height:1.7;padding-bottom:28px;">月付套餐流量每月自动重置，不用再担心用完。</td></tr>
+            <tr><td style="font-size:13px;color:#52525b;line-height:1.8;padding:20px 0;">商城可用地址（任一可打开）：<br><a href="https://starlink350.com">https://starlink350.com</a>（入口）<br><a href="https://xingyu350.com">https://xingyu350.com</a><br><a href="https://xk7m9q2p.dpdns.org">https://xk7m9q2p.dpdns.org</a><br><a href="https://k7x9p2m4.cc.cd">https://k7x9p2m4.cc.cd</a><br><a href="https://r4v8n3z6.ccwu.cc">https://r4v8n3z6.ccwu.cc</a><br><a href="https://store.sp1128.top">https://store.sp1128.top</a><br>地址检测：<a href="https://go.starlink350.com">https://go.starlink350.com</a></td></tr>
             <tr><td align="center">
                 <a href="{{$url}}/#/plan" style="display:inline-block;background:#18181b;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;padding:12px 28px;border-radius:8px;">去升级</a>
             </td></tr>
