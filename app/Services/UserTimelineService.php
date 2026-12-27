@@ -26,6 +26,7 @@ class UserTimelineService
         Order::TYPE_RENEWAL => '续费',
         Order::TYPE_UPGRADE => '升级',
         Order::TYPE_RESET_TRAFFIC => '流量重置包',
+        Order::TYPE_TRAFFIC_PACK => '流量加油包',
     ];
 
     private const ADMIN_ACTION = [
@@ -59,7 +60,11 @@ class UserTimelineService
         Order::where('user_id', $user->id)->with('plan:id,name')->orderByDesc('id')->limit(self::PER_SOURCE)->get()
             ->each(function (Order $o) use ($add, $periods) {
                 $period = $periods[PlanService::getPeriodKey((string) $o->period)]['name'] ?? $o->period;
-                $title = (self::ORDER_TYPE[$o->type] ?? '订单') . ' · ' . (data_get($o, 'plan.name') ?? '已删除套餐') . ($o->type === Order::TYPE_RESET_TRAFFIC ? '' : ' · ' . $period);
+                $title = (self::ORDER_TYPE[$o->type] ?? '订单') . ' · ' . (data_get($o, 'plan.name') ?? '已删除套餐') . match ((int) $o->type) {
+                    Order::TYPE_RESET_TRAFFIC => '',
+                    Order::TYPE_TRAFFIC_PACK => ' · ' . (int) $o->pack_gb . ' GB',
+                    default => ' · ' . $period,
+                };
                 $amount = '¥' . number_format($o->total_amount / 100, 2);
                 [$status, $tone] = match ((int) $o->status) {
                     Order::STATUS_PENDING => ['待支付', 'neutral'],

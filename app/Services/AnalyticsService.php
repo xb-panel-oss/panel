@@ -59,7 +59,7 @@ class AnalyticsService
         // 每天、每种订单类型的收入
         $days = [];
         for ($t = $start; $t < $end; $t = strtotime('+1 day', $t)) {
-            $days[date('Y-m-d', $t)] = [1 => 0, 2 => 0, 3 => 0, 4 => 0, 'recharge' => 0];
+            $days[date('Y-m-d', $t)] = [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0, 'recharge' => 0];
         }
         /** @var array<string, array{plan_id: int|null, period: string, amount: int, count: int}> $byPlan */
         $byPlan = [];
@@ -68,7 +68,7 @@ class AnalyticsService
         foreach ($orders as $o) {
             $created = (int) $o->getRawOriginal('created_at');
             $amount = (int) $o->total_amount;
-            $type = in_array((int) $o->type, [1, 2, 3, 4], true) ? (int) $o->type : 1;
+            $type = in_array((int) $o->type, [1, 2, 3, 4, 5], true) ? (int) $o->type : 1;
             $periodKey = PlanService::getPeriodKey((string) $o->period);
             if ($periodKey === Plan::PERIOD_RESET_TRAFFIC) {
                 $type = Order::TYPE_RESET_TRAFFIC;
@@ -78,8 +78,9 @@ class AnalyticsService
                 $days[$day][$type] += $amount;
             }
 
-            $planKey = $type === Order::TYPE_RESET_TRAFFIC ? 'reset' : $o->plan_id . '|' . $periodKey;
-            $byPlan[$planKey] ??= ['plan_id' => $type === Order::TYPE_RESET_TRAFFIC ? null : (int) $o->plan_id, 'period' => $type === Order::TYPE_RESET_TRAFFIC ? Plan::PERIOD_RESET_TRAFFIC : $periodKey, 'amount' => 0, 'count' => 0];
+            $isAddon = in_array($type, [Order::TYPE_RESET_TRAFFIC, Order::TYPE_TRAFFIC_PACK], true);
+            $planKey = $isAddon ? 'addon' . $type : $o->plan_id . '|' . $periodKey;
+            $byPlan[$planKey] ??= ['plan_id' => $isAddon ? null : (int) $o->plan_id, 'period' => $periodKey, 'amount' => 0, 'count' => 0];
             $byPlan[$planKey]['amount'] += $amount;
             $byPlan[$planKey]['count']++;
 
@@ -108,7 +109,7 @@ class AnalyticsService
         $planNames = Plan::whereIn('id', array_filter(array_column($byPlan, 'plan_id')))->pluck('name', 'id');
         $byPlan = array_map(function ($row) use ($planNames) {
             $row['name'] = $row['plan_id'] === null
-                ? '流量重置包'
+                ? ($row['period'] === Plan::PERIOD_TRAFFIC_PACK ? '流量加油包' : '流量重置包')
                 : ($planNames[$row['plan_id']] ?? ('已删除套餐 #' . $row['plan_id']));
             return $row;
         }, array_values($byPlan));
@@ -125,7 +126,7 @@ class AnalyticsService
 
         $daily = [];
         foreach ($days as $date => $v) {
-            $daily[] = ['date' => $date, 'new' => $v[1], 'renew' => $v[2], 'upgrade' => $v[3], 'reset' => $v[4], 'recharge' => $v['recharge']];
+            $daily[] = ['date' => $date, 'new' => $v[1], 'renew' => $v[2], 'upgrade' => $v[3], 'reset' => $v[4] + $v[5], 'recharge' => $v['recharge']];
         }
 
         return [
@@ -231,7 +232,7 @@ class AnalyticsService
                 . 'COALESCE(SUM(CASE WHEN type = 1 THEN total_amount ELSE 0 END), 0) as new, '
                 . 'COALESCE(SUM(CASE WHEN type = 2 THEN total_amount ELSE 0 END), 0) as renew, '
                 . 'COALESCE(SUM(CASE WHEN type = 3 THEN total_amount ELSE 0 END), 0) as upgrade, '
-                . 'COALESCE(SUM(CASE WHEN type = 4 THEN total_amount ELSE 0 END), 0) as reset, '
+                . 'COALESCE(SUM(CASE WHEN type IN (4, 5) THEN total_amount ELSE 0 END), 0) as reset, '
                 . 'COALESCE(SUM(discount_amount), 0) as discount, COALESCE(SUM(balance_amount), 0) as balance'
             )->toBase()->first();
             $firstPayers = DB::query()->fromSub(clone $firstPaid, 'f')->where('first_at', '>=', $start)->where('first_at', '<', $end)->count();
@@ -515,7 +516,7 @@ class AnalyticsService
         foreach ($orders as $o) {
             $t = (int) (is_array($o) ? $o['created_at'] : $o->getRawOriginal('created_at'));
             $period = PlanService::getPeriodKey((string) (is_array($o) ? $o['period'] : $o->period));
-            if ($period === Plan::PERIOD_RESET_TRAFFIC) {
+            if (in_array($period, Plan::ADDON_PERIODS, true)) {
                 continue;
             }
             if ($period === Plan::PERIOD_ONETIME) {

@@ -36,6 +36,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $discount_amount
  * @property int|null $paid_at
  * @property string|null $callback_no
+ * @property int|null $pack_id
+ * @property int|null $pack_gb
  *
  * @property-read Plan $plan
  * @property-read Payment|null $payment
@@ -72,11 +74,13 @@ class Order extends Model
     const TYPE_RENEWAL = 2; // 续费
     const TYPE_UPGRADE = 3; // 升级
     const TYPE_RESET_TRAFFIC = 4; //流量重置包
+    const TYPE_TRAFFIC_PACK = 5; // 流量加油包
     public static $typeMap = [
         self::TYPE_NEW_PURCHASE => '新购',
         self::TYPE_RENEWAL => '续费',
         self::TYPE_UPGRADE => '升级',
         self::TYPE_RESET_TRAFFIC => '流量重置',
+        self::TYPE_TRAFFIC_PACK => '流量加油包',
     ];
 
     /**

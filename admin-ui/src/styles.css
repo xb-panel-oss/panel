@@ -2539,3 +2539,11 @@ button.user-tag { cursor: pointer; font-family: inherit; }
 @media (max-width: 640px) {
   .sg-fields { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---------- 流量加油包 ---------- */
+.tp-threshold { display: block; max-width: 180px; }
+.tp-list { margin-top: 16px; }
+.tp-plans { display: flex; flex-wrap: wrap; gap: 4px; }
+.tp-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.tp-unit { grid-column: 1 / -1; padding: 8px 12px; border-radius: var(--radius-sm); font-size: 13px; background: var(--success-soft); color: var(--success); }
+.tp-unit.is-low { background: var(--warning-soft); color: var(--warning); }

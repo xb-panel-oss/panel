@@ -16,6 +16,7 @@ use App\Services\Auth\LoginService;
 use App\Services\AuthService;
 use App\Services\PlanService;
 use App\Services\Plugin\HookManager;
+use App\Services\TrafficPackService;
 use App\Services\UserService;
 use App\Utils\CacheKey;
 use App\Utils\Helper;
@@ -194,6 +195,7 @@ class UserController extends Controller
         $user['plan_renewable'] = $user->plan_id
             ? PlanService::trialBlockReason(User::find($request->user()->id), (int) $user->plan_id) === null
             : null;
+        $user['traffic_pack'] = TrafficPackService::summary(User::find($request->user()->id));
         $user['subscribe_url'] = Helper::getSubscribeUrl($user['token']);
         $userService = new UserService();
         $user['reset_day'] = $userService->getResetDay($user);

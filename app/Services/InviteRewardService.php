@@ -122,11 +122,11 @@ class InviteRewardService
         if ((int) $order->status !== Order::STATUS_COMPLETED) {
             return null;
         }
-        // 体验包不触发；流量重置包订单不是套餐购买，也不触发
+        // 体验包不触发；流量重置包、加油包订单不是套餐购买，也不触发
         if ((int) $order->plan_id === self::trialPlanId()) {
             return null;
         }
-        if ($order->period === Plan::PERIOD_RESET_TRAFFIC) {
+        if (in_array($order->period, Plan::ADDON_PERIODS, true)) {
             return null;
         }
         // 实付金额门槛：0 元单、低价单不触发
@@ -152,7 +152,7 @@ class InviteRewardService
         $completedCount = Order::where('user_id', $invitee->id)
             ->where('status', Order::STATUS_COMPLETED)
             ->where('plan_id', '!=', self::trialPlanId())
-            ->where('period', '!=', Plan::PERIOD_RESET_TRAFFIC)
+            ->whereNotIn('period', Plan::ADDON_PERIODS)
             ->count();
         if ($completedCount !== 1) {
             return null;

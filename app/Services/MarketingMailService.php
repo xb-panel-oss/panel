@@ -450,7 +450,7 @@ class MarketingMailService
         $last = Order::where('user_id', $user->id)
             ->where('plan_id', $plan->id)
             ->where('status', Order::STATUS_COMPLETED)
-            ->whereNotIn('period', [Plan::PERIOD_RESET_TRAFFIC, 'reset_price', Plan::PERIOD_ONETIME, 'onetime_price'])
+            ->whereNotIn('period', [...Plan::ADDON_PERIODS, 'reset_price', Plan::PERIOD_ONETIME, 'onetime_price'])
             ->orderByDesc('id')
             ->value('period');
         if ($last) {

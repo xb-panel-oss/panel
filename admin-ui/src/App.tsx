@@ -48,6 +48,7 @@ const MailTemplatesPage = lazy(() => import('./pages/system/MailTemplatesPage'))
 const SystemPage = lazy(() => import('./pages/system/SystemPage'));
 const SecurityPage = lazy(() => import('./pages/security/SecurityPage'));
 const BalanceLogPage = lazy(() => import('./pages/finance/BalanceLogPage'));
+const TrafficPacksPage = lazy(() => import('./pages/finance/TrafficPacksPage'));
 const RechargePage = lazy(() => import('./pages/finance/RechargePage'));
 const CapacityPage = lazy(() => import('./pages/users/CapacityPage'));
 const AdminsPage = lazy(() => import('./pages/security/AdminsPage'));
@@ -130,6 +131,7 @@ const router = createHashRouter([
       { path: '/security', element: <SecurityPage /> },
       { path: '/balance-logs', element: <BalanceLogPage /> },
       { path: '/recharge', element: <RechargePage /> },
+      { path: '/traffic-packs', element: <TrafficPacksPage /> },
       { path: '/admins', element: <AdminsPage /> },
       { path: '/backups', element: <BackupsPage /> },
       { path: '/alerts', element: <AlertsPage /> },

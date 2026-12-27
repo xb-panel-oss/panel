@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $plan_id 订阅ID
  * @property int|null $group_id 权限组ID
  * @property int|null $transfer_enable 流量(KB)
+ * @property int|null $pack_traffic 总流量里属于加油包的字节数
  * @property int|null $speed_limit 限速Mbps
  * @property bool $speed_exempt 限速白名单（不受自动降速和手动限速影响）
  * @property int|null $u 上行流量

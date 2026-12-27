@@ -41,6 +41,8 @@ class TrafficResetService
 
         $nextResetTime = $this->calculateNextResetTime($user);
 
+        // 加油包没用完的部分留到下个周期
+        TrafficPackService::settle($user);
         $user->update([
           'u' => 0,
           'd' => 0,

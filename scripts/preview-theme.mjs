@@ -89,6 +89,20 @@ const paymentMethods = [
 // 余额充值（演示：满 ¥100 送 ¥5，满 ¥200 送 ¥15）
 const rechargeCfg = { enable: true, min: 1000, max: 100000, presets: [1000, 3000, 5000, 10000, 20000, 50000], bonus: [{ amount: 10000, bonus: 500 }, { amount: 20000, bonus: 1500 }, { amount: 50000, bonus: 5000 }] };
 const recharges = [];
+// 流量加油包：PACK_USED=百分比 模拟已用流量（默认 0 不改），到 80% 才能买
+const packUsed = Number(process.env.PACK_USED || 0);
+const packs = [
+  { id: 1, name: '应急小包', traffic_gb: 10, price: 488, original_price: 488 },
+  { id: 2, name: '标准包', traffic_gb: 30, price: 1188, original_price: 1188 },
+  { id: 3, name: '大流量包', traffic_gb: 80, price: 2488, original_price: 2488 }
+];
+let packBytes = 0;
+if (packUsed) { user.u = 0; user.d = user.transfer_enable * packUsed / 100; }
+const packInfo = () => {
+  const used = user.u + user.d;
+  return { can_buy: used * 100 >= user.transfer_enable * 80, remaining: Math.max(0, Math.min(packBytes, user.transfer_enable - used)) };
+};
+const payPack = (o) => { if (o.period === 'traffic_pack') { packBytes += o.pack_gb * gb; user.transfer_enable += o.pack_gb * gb; } };
 const rechargeBonus = (cents) => rechargeCfg.bonus.reduce((b, t) => (cents >= t.amount ? Math.max(b, t.bonus) : b), 0);
 const orders = [
   {
@@ -183,7 +197,11 @@ function demoGet(url) {
       return { enable: true, full: false, reason: null, limit: 350, show_numbers: true, total: 186, premium: 151, normal: 35, remaining: 164, updated_at: Math.floor(Date.now() / 1000), returning: true, new_buy_blocked: false };
     case 'user/checkLogin': return { is_login: true, is_admin: false };
     case 'user/getSubscribe':
-      return { ...user, token: 'preview-only', subscribe_url: 'http://127.0.0.1:' + port + '/preview-subscription-disabled', reset_day: 25, next_reset_at: now + 25 * 86400, plan: examples[1] };
+      return { ...user, token: 'preview-only', subscribe_url: 'http://127.0.0.1:' + port + '/preview-subscription-disabled', reset_day: 25, next_reset_at: now + 25 * 86400, plan: examples[1], traffic_pack: packInfo() };
+    case 'user/traffic-pack/fetch': {
+      const p = packInfo();
+      return { ...p, reason: p.can_buy ? null : '已用流量达到 80% 后才能购买加油包', balance: Number(user.balance || 0), packs: p.can_buy ? packs : [] };
+    }
     case 'user/getStat': return [orders.filter(o => o.status === 0).length, 1, 3];
     case 'user/notice/fetch':
       return [{ id: 1, title: '欢迎体验新版 iOS 风格界面', content: '<p>当前为本地演示环境，购买订阅支持优惠码（<code>DEMO80</code> / <code>DEMO5</code>）、下单、选择支付方式及扫码模拟确认。</p>', tags: [], show: 1, created_at: now, updated_at: now }];
@@ -520,6 +538,24 @@ async function handleApiPost(url, req, res) {
     return;
   }
 
+  if (endpoint === 'user/traffic-pack/save') {
+    const pack = packs.find(p => p.id === Number(body.pack_id));
+    const blocked = orders.some(o => o.status === 0) ? '您有未付款或开通中的订单，请稍后再试或将其取消' : !pack ? '该加油包已下架或不适用于当前套餐' : null;
+    if (blocked) {
+      res.statusCode = 400;
+      res.end(JSON.stringify({ message: blocked }));
+      return;
+    }
+    const tradeNo = 'DEMO' + Date.now();
+    orders.unshift({
+      id: orders.length + 1, trade_no: tradeNo, plan_id: 2, plan: examples[1], period: 'traffic_pack', pack_id: pack.id, pack_gb: pack.traffic_gb,
+      total_amount: pack.price, balance_amount: 0, discount_amount: null, surplus_amount: null,
+      handling_amount: null, status: 0, type: 5, created_at: ts, updated_at: ts, paid_at: null, payment: null
+    });
+    res.end(JSON.stringify({ data: tradeNo }));
+    return;
+  }
+
   if (endpoint === 'user/order/checkout') {
     const order = orders.find(o => o.trade_no === body.trade_no && o.status === 0);
     if (!order) {
@@ -528,6 +564,7 @@ async function handleApiPost(url, req, res) {
       return;
     }
     if (order.total_amount <= 0) {
+      payPack(order);
       order.status = 3;
       order.paid_at = ts;
       res.end(JSON.stringify({ type: -1, data: true }));
@@ -613,6 +650,7 @@ http.createServer(async (req, res) => {
       const no = url.searchParams.get('trade_no');
       const order = orders.find(o => o.trade_no === no);
       if (order && order.status === 0) {
+        payPack(order);
         order.status = 3;
         order.paid_at = Math.floor(Date.now() / 1000);
       }

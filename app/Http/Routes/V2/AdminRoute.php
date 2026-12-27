@@ -22,6 +22,7 @@ use App\Http\Controllers\V2\Admin\ActivityController;
 use App\Http\Controllers\V2\Admin\CampaignController;
 use App\Http\Controllers\V2\Admin\CheckinController;
 use App\Http\Controllers\V2\Admin\RechargeController;
+use App\Http\Controllers\V2\Admin\TrafficPackController;
 use App\Http\Controllers\V2\Admin\CapacityController;
 use App\Http\Controllers\V2\Admin\LotteryController;
 use App\Http\Controllers\V2\Admin\MarketingController;
@@ -312,6 +313,16 @@ class AdminRoute
                 $router->post('/config/save', [RechargeController::class, 'saveConfig']);
                 $router->get('/fetch', [RechargeController::class, 'fetch']);
                 $router->get('/stats', [RechargeController::class, 'stats']);
+            });
+
+            // 流量加油包
+            $router->group([
+                'prefix' => 'traffic-pack'
+            ], function ($router) {
+                $router->get('/fetch', [TrafficPackController::class, 'fetch']);
+                $router->post('/config/save', [TrafficPackController::class, 'saveConfig']);
+                $router->post('/save', [TrafficPackController::class, 'save']);
+                $router->post('/drop', [TrafficPackController::class, 'drop']);
             });
 
             // VPS 资产（台账，与节点绑定用的 server/machine 无关）

@@ -30,6 +30,7 @@ const PATH_RULES: Array<[string, ModuleKey | 'super' | null]> = [
   ['/commission', 'finance'],
   ['/balance-logs', 'finance'],
   ['/recharge', 'finance'],
+  ['/traffic-packs', 'finance'],
   ['/plans', 'servers'],
   ['/nodes', 'servers'],
   ['/server-trend', 'servers'],

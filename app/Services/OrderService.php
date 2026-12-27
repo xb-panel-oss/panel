@@ -8,6 +8,7 @@ use App\Jobs\SendEmailJob;
 use App\Models\BalanceLog;
 use App\Models\Order;
 use App\Models\Plan;
+use App\Models\TrafficPack;
 use App\Models\TrafficResetLog;
 use App\Models\User;
 use App\Services\Plugin\HookManager;
@@ -124,6 +125,65 @@ class OrderService
         });
     }
 
+    /** 加油包应付价（分）：和套餐一样按用户专属折扣算，折扣额与 setVipDiscount 同口径 */
+    public static function packPrice(User $user, TrafficPack $pack): int
+    {
+        $discount = $user->discount ? (int) ($pack->price * ($user->discount / 100)) : 0;
+        return max(0, (int) $pack->price - $discount);
+    }
+
+    /**
+     * 流量加油包下单：挂在用户当前套餐下，GB 数和价格下单时定死。不支持优惠码。
+     *
+     * @throws ApiException
+     */
+    public static function createTrafficPackOrder(User $user, int $packId): Order
+    {
+        return DB::transaction(function () use ($user, $packId) {
+            $userService = app(UserService::class);
+            $user = User::lockForUpdate()->find($user->id);
+            if (!$user) {
+                throw new ApiException(__('The user does not exist'));
+            }
+            if ($userService->isNotCompleteOrderByUserId($user->id)) {
+                throw new ApiException(__('You have an unpaid or pending order, please try again later or cancel it'));
+            }
+            $reason = TrafficPackService::blockReason($user);
+            if ($reason !== null) {
+                throw new ApiException($reason);
+            }
+            $pack = TrafficPackService::packsFor($user)->firstWhere('id', $packId);
+            if (!$pack) {
+                throw new ApiException('该加油包已下架或不适用于当前套餐');
+            }
+
+            $price = self::packPrice($user, $pack);
+            $order = new Order([
+                'user_id' => $user->id,
+                'plan_id' => $user->plan_id,
+                'period' => Plan::PERIOD_TRAFFIC_PACK,
+                'type' => Order::TYPE_TRAFFIC_PACK,
+                'trade_no' => Helper::generateOrderNo(),
+                'total_amount' => $price,
+                'discount_amount' => $pack->price > $price ? $pack->price - $price : null,
+                'pack_id' => $pack->id,
+                'pack_gb' => $pack->traffic_gb,
+            ]);
+            $orderService = new self($order);
+            if ($user->balance && $order->total_amount > 0) {
+                $orderService->handleUserBalance($user, $userService);
+            }
+            $orderService->setInvite($user);
+            if (!$order->save()) {
+                throw new ApiException(__('Failed to create order'));
+            }
+            HookManager::call('order.create.after', $order);
+            HookManager::call('order.after_create', $order);
+
+            return $order;
+        });
+    }
+
     /**
      * 下单前试算：按与 createFromRequest 相同的顺序（优惠券 → 用户折扣 → 订单类型/旧套餐折抵 → 余额）
      * 算出各项金额，不建订单、不扣券次数、不动余额、不绑邀请关系。
@@ -183,8 +243,9 @@ class OrderService
                 return null;
             }
 
+            $isPack = $order->period === Plan::PERIOD_TRAFFIC_PACK;
             $plan = Plan::find($order->plan_id);
-            if (!$plan) {
+            if (!$plan && !$isPack) {
                 throw new \RuntimeException('订阅不存在');
             }
 
@@ -205,11 +266,15 @@ class OrderService
             match ((string) $order->period) {
                 Plan::PERIOD_ONETIME => $this->buyByOneTime($plan),
                 Plan::PERIOD_RESET_TRAFFIC => app(TrafficResetService::class)->performReset($this->user, TrafficResetLog::SOURCE_ORDER),
+                Plan::PERIOD_TRAFFIC_PACK => TrafficPackService::apply($this->user, $order),
                 default => $this->buyByPeriod($order, $plan),
             };
 
-            $this->setSpeedLimit($plan->speed_limit);
-            $this->setDeviceLimit($plan->device_limit);
+            // 加油包只加流量，不动账号上的限速和设备数
+            if (!$isPack) {
+                $this->setSpeedLimit($plan->speed_limit);
+                $this->setDeviceLimit($plan->device_limit);
+            }
 
             $saved = BalanceLogService::with($balanceContext, fn () => $this->user->save());
             if (!$saved) {
@@ -230,6 +295,9 @@ class OrderService
 
         $order = $openedOrder;
         $this->order = $order;
+        if ($order->period === Plan::PERIOD_TRAFFIC_PACK) {
+            TrafficPackService::forgetCache($this->user);
+        }
 
         $eventId = match ((int) $order->type) {
             Order::TYPE_NEW_PURCHASE => admin_setting('new_order_event_id', 0),
@@ -272,6 +340,9 @@ class OrderService
      */
     private function sendFirstOrderWelcomeEmail(Order $order): void
     {
+        if ($order->period === Plan::PERIOD_TRAFFIC_PACK) {
+            return;
+        }
         try {
             $user = User::find($order->user_id);
             if (!$user || !$user->email) {
@@ -325,7 +396,7 @@ class OrderService
             // 当前周期取最近一笔已完成周期订单；新周期月数小于当前周期直接拒绝。
             if (!$currentIsOneTime && !$newIsOneTime) {
                 $lastPeriodOrder = Order::where('user_id', $user->id)
-                    ->whereNotIn('period', [Plan::PERIOD_RESET_TRAFFIC, Plan::PERIOD_ONETIME])
+                    ->whereNotIn('period', [...Plan::ADDON_PERIODS, Plan::PERIOD_ONETIME])
                     ->where('status', Order::STATUS_COMPLETED)
                     ->orderBy('id', 'DESC')
                     ->first();
@@ -417,7 +488,8 @@ class OrderService
                 ->first();
             if (!$lastOneTimeOrder)
                 return;
-            $nowUserTraffic = Helper::transferToGB($user->transfer_enable);
+            // 只折算套餐本身的流量，加油包不退、换套餐后继续保留
+            $nowUserTraffic = Helper::transferToGB(max(0, (int) $user->transfer_enable - (int) $user->pack_traffic));
             if (!$nowUserTraffic)
                 return;
             $paidTotalAmount = ($lastOneTimeOrder->total_amount + $lastOneTimeOrder->balance_amount);
@@ -428,14 +500,14 @@ class OrderService
             $result = $trafficUnitPrice * $notUsedTraffic;
             $order->surplus_amount = (int) ($result > 0 ? $result : 0);
             $order->surplus_order_ids = Order::where('user_id', $user->id)
-                ->where('period', '!=', Plan::PERIOD_RESET_TRAFFIC)
+                ->whereNotIn('period', Plan::ADDON_PERIODS)
                 ->where('status', Order::STATUS_COMPLETED)
                 ->pluck('id')
                 ->all();
         } else {
             $orders = Order::query()
                 ->where('user_id', $user->id)
-                ->whereNotIn('period', [Plan::PERIOD_RESET_TRAFFIC, Plan::PERIOD_ONETIME])
+                ->whereNotIn('period', [...Plan::ADDON_PERIODS, Plan::PERIOD_ONETIME])
                 ->where('status', Order::STATUS_COMPLETED)
                 ->get();
 
@@ -580,10 +652,10 @@ class OrderService
         if ((int) $order->type === Order::TYPE_UPGRADE) {
             $this->user->expired_at = time();
         }
-        $this->user->transfer_enable = $plan->transfer_enable * 1073741824;
-        // 从一次性转换到循环或者新购的时候，重置流量
+        // 从一次性转换到循环或者新购的时候，重置流量（要在改总流量之前：重置时按旧的总流量结算加油包）
         if ($this->user->expired_at === NULL || $order->type === Order::TYPE_NEW_PURCHASE)
             app(TrafficResetService::class)->performReset($this->user, TrafficResetLog::SOURCE_ORDER);
+        $this->user->transfer_enable = TrafficPackService::quotaFor($this->user, $plan);
         $this->user->plan_id = $plan->id;
         $this->user->group_id = $plan->group_id;
         $this->user->expired_at = $this->getTime($order->period, $this->user->expired_at);
@@ -592,7 +664,7 @@ class OrderService
     private function buyByOneTime(Plan $plan)
     {
         app(TrafficResetService::class)->performReset($this->user, TrafficResetLog::SOURCE_ORDER);
-        $this->user->transfer_enable = $plan->transfer_enable * 1073741824;
+        $this->user->transfer_enable = TrafficPackService::quotaFor($this->user, $plan);
         $this->user->plan_id = $plan->id;
         $this->user->group_id = $plan->group_id;
         $this->user->expired_at = NULL;

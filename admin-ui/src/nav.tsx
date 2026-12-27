@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Activity, UsersRound, Award, Banknote, DatabaseBackup, BellRing, BookOpen, Boxes, CalendarCheck, ChartColumnBig, ChartSpline, CreditCard, Dices, FileText, Gauge, Gift, HandCoins, HardDrive, Inbox, LayoutDashboard, MailCheck, Megaphone, MonitorPlay, MonitorSmartphone, Network, Palette, Plug, Receipt, RotateCcw, Route, Server, Settings, Shield, Share2, ShieldAlert, ShieldCheck, Snowflake, Sparkles, Tags, Ticket, UserCog, Users, Wallet, Waypoints } from 'lucide-react';
+import { Activity, UsersRound, Award, Banknote, DatabaseBackup, BellRing, BookOpen, Boxes, CalendarCheck, ChartColumnBig, ChartSpline, CreditCard, Dices, FileText, Fuel, Gauge, Gift, HandCoins, HardDrive, Inbox, LayoutDashboard, MailCheck, Megaphone, MonitorPlay, MonitorSmartphone, Network, Palette, Plug, Receipt, RotateCcw, Route, Server, Settings, Shield, Share2, ShieldAlert, ShieldCheck, Snowflake, Sparkles, Tags, Ticket, UserCog, Users, Wallet, Waypoints } from 'lucide-react';
 import { getSettings } from './lib/api';
 import { canAccessPath, type AdminPerm } from './lib/permissions';
 
@@ -54,6 +54,7 @@ function allNav(): NavGroup[] {
         { label: '礼品卡', icon: <Gift size={18} />, to: '/gift-cards' },
         { label: '邀请奖励', icon: <Award size={18} />, to: '/invite-rewards' },
         { label: '佣金管理', icon: <HandCoins size={18} />, to: '/commission' },
+        { label: '流量加油包', icon: <Fuel size={18} />, to: '/traffic-packs' },
         { label: '余额充值', icon: <Banknote size={18} />, to: '/recharge' },
         { label: '余额流水', icon: <Wallet size={18} />, to: '/balance-logs' },
         { label: '流量重置记录', icon: <RotateCcw size={18} />, to: '/traffic-reset-logs' },

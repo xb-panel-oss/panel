@@ -120,6 +120,8 @@ export interface User {
   group_id: number | null;
   group?: { id: number; name: string } | null;
   transfer_enable: number;
+  /** 总流量里属于流量加油包的字节数 */
+  pack_traffic?: number;
   u: number;
   d: number;
   total_used?: number;
@@ -161,6 +163,8 @@ export interface Order {
   trade_no: string;
   callback_no?: string | null;
   period: string; // 旧版周期键，如 month_price
+  /** 流量加油包订单：下单时的流量（GB） */
+  pack_gb?: number | null;
   type: number;
   status: number;
   total_amount: number; // 分
@@ -209,6 +213,7 @@ export const ORDER_TYPE: Record<number, string> = {
   2: '续费',
   3: '升级',
   4: '流量重置',
+  5: '流量加油包',
 };
 
 export const COMMISSION_STATUS: Record<number, { label: string; tone: 'warning' | 'info' | 'success' | 'danger' }> = {
@@ -230,7 +235,11 @@ export const PERIODS: Array<{ legacy: string; key: string; label: string }> = [
   { legacy: 'reset_price', key: 'reset_traffic', label: '流量重置包' },
 ];
 
+/** 订单里的加油包周期；不是套餐价格周期，所以不放进 PERIODS（那里还用于优惠券、套餐选周期） */
+export const PACK_PERIOD = 'traffic_pack';
+
 export function periodLabel(p: string): string {
+  if (p === PACK_PERIOD) return '流量加油包';
   return PERIODS.find((x) => x.legacy === p || x.key === p)?.label ?? p;
 }
 

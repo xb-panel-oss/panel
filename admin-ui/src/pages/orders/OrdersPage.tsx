@@ -120,7 +120,7 @@ export default function OrdersPage() {
       render: (o) => (
         <div className="stack" style={{ gap: 2 }}>
           <span>{o.plan?.name ? <span className="plan-chip">{o.plan.name}</span> : '-'}</span>
-          <span className="cell-sub" style={{ paddingLeft: 2 }}>{ORDER_TYPE[o.type] ?? o.type} · {periodLabel(o.period)}</span>
+          <span className="cell-sub" style={{ paddingLeft: 2 }}>{ORDER_TYPE[o.type] ?? o.type} · {o.pack_gb ? `${o.pack_gb} GB` : periodLabel(o.period)}</span>
         </div>
       ),
     },

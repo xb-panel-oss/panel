@@ -540,7 +540,7 @@ class LotteryService
             if ((int) $order->status !== Order::STATUS_COMPLETED || (int) $order->total_amount <= 0) {
                 return;
             }
-            if ((int) $order->plan_id === InviteRewardService::trialPlanId() || $order->period === Plan::PERIOD_RESET_TRAFFIC) {
+            if ((int) $order->plan_id === InviteRewardService::trialPlanId() || in_array($order->period, Plan::ADDON_PERIODS, true)) {
                 return;
             }
             // 节日活动期间按订单周期送（没配这个周期就沿用抽奖设置）

@@ -255,7 +255,7 @@ const MONTH_COLS: Array<{ key: keyof MonthRow; title: string; money?: boolean; s
   { key: 'new', title: '新购', money: true },
   { key: 'renew', title: '续费', money: true },
   { key: 'upgrade', title: '升级', money: true },
-  { key: 'reset', title: '流量包', money: true },
+  { key: 'reset', title: '流量包', money: true, hint: '流量加油包 + 流量重置包' },
   { key: 'recharge', title: '余额充值', money: true },
   { key: 'orders', title: '订单数' },
   { key: 'paying_users', title: '付费人数' },

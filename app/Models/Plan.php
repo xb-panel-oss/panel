@@ -60,6 +60,10 @@ class Plan extends Model
     public const PERIOD_THREE_YEARLY = 'three_yearly';
     public const PERIOD_ONETIME = 'onetime';
     public const PERIOD_RESET_TRAFFIC = 'reset_traffic';
+    /** 流量加油包订单（商品在 v2_traffic_pack，不是套餐的价格周期） */
+    public const PERIOD_TRAFFIC_PACK = 'traffic_pack';
+    /** 附加购买：不算买了套餐，统计首单、有效期、旧套餐折抵时都要排除 */
+    public const ADDON_PERIODS = [self::PERIOD_RESET_TRAFFIC, self::PERIOD_TRAFFIC_PACK];
 
     // 定义旧版周期映射
     public const LEGACY_PERIOD_MAPPING = [

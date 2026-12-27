@@ -60,7 +60,7 @@ export function OrderDrawer({ id, onClose, onChanged }: { id: number; onClose: (
             items={[
               ['用户', o.user ? <a href="#" onClick={(e) => { e.preventDefault(); navigate(`/users?q=${encodeURIComponent(o.user!.email)}`); }}>{o.user.email}</a> : `#${o.user_id}`],
               ['套餐', o.plan?.name ?? '-'],
-              ['周期', periodLabel(o.period)],
+              o.pack_gb ? ['加油包', `${o.pack_gb} GB`] : ['周期', periodLabel(o.period)],
               ['回调单号', o.callback_no ? <span className="mono">{o.callback_no}</span> : '-'],
             ]}
           />

@@ -166,6 +166,7 @@ function Overview({ user, actions, onTagsSaved }: { user: User; actions: React.R
           ['权限组', user.group?.name ?? '-'],
           ['到期时间', <ExpireCell ts={user.expired_at} />],
           ['流量使用', <TrafficCell u={user} />],
+          !!user.pack_traffic && ['其中加油包', `${formatBytes(user.pack_traffic)}（重置流量时扣掉本期用掉的部分）`],
           ['上行 / 下行', `${formatBytes(user.u)} / ${formatBytes(user.d)}`],
           ['设备限制', user.device_limit ? `${user.device_limit} 台` : '不限'],
           ['限速', user.speed_limit ? `${user.speed_limit} Mbps` : '不限'],
@@ -212,7 +213,7 @@ function UserOrders({ userId }: { userId: number }) {
         empty={<Empty title="该用户还没有订单" />}
         columns={[
           { key: 'trade_no', title: '订单号', render: (o) => <span className="mono">{o.trade_no.slice(0, 10)}…</span> },
-          { key: 'plan', title: '套餐', render: (o) => <>{o.plan?.name ?? '-'}<div className="cell-sub">{ORDER_TYPE[o.type]} · {periodLabel(o.period)}</div></> },
+          { key: 'plan', title: '套餐', render: (o) => <>{o.plan?.name ?? '-'}<div className="cell-sub">{ORDER_TYPE[o.type]} · {o.pack_gb ? `${o.pack_gb} GB` : periodLabel(o.period)}</div></> },
           { key: 'amount', title: '金额', render: (o) => formatCents(o.total_amount) },
           { key: 'status', title: '状态', render: (o) => <Badge tone={ORDER_STATUS[o.status]?.tone}>{ORDER_STATUS[o.status]?.label ?? o.status}</Badge> },
           { key: 'created_at', title: '时间', render: (o) => <span className="muted nowrap">{formatDate(o.created_at)}</span> },

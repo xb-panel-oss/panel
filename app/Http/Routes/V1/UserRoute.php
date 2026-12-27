@@ -21,6 +21,7 @@ use App\Http\Controllers\V1\User\ServerController;
 use App\Http\Controllers\V1\User\StatController;
 use App\Http\Controllers\V1\User\TelegramController;
 use App\Http\Controllers\V1\User\TicketController;
+use App\Http\Controllers\V1\User\TrafficPackController;
 use App\Http\Controllers\V1\User\UserController;
 use App\Http\Controllers\V1\Passport\SsoController;
 use Illuminate\Contracts\Routing\Registrar;
@@ -76,6 +77,9 @@ class UserRoute
             $router->post('/activity/track', [ActivityController::class, 'track']);
             $router->get('/campaign/fetch', [CampaignController::class, 'fetch']);
             $router->post('/campaign/telegramReward', [CampaignController::class, 'telegramReward']);
+            // 流量加油包
+            $router->get('/traffic-pack/fetch', [TrafficPackController::class, 'fetch']);
+            $router->post('/traffic-pack/save', [TrafficPackController::class, 'save']);
             $router->get('/recharge/config', [RechargeController::class, 'config']);
             $router->post('/recharge/save', [RechargeController::class, 'save']);
             $router->post('/recharge/checkout', [RechargeController::class, 'checkout']);

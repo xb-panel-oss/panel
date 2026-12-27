@@ -2069,7 +2069,7 @@
         (pendingOrders && pendingOrders.length ?
           '<div class="ios-card ios-card-pad" style="margin-top:12px;border:1px solid var(--ios-orange)">' +
             '<div style="font-size:13.5px;font-weight:700;color:var(--ios-orange)">存在未付款订单</div>' +
-            '<div class="sl-muted" style="font-size:12px;margin-top:4px">' + esc((pendingOrders[0].plan && pendingOrders[0].plan.name) || '待支付订单') + ' · ' + money(pendingOrders[0].total_amount) + '</div>' +
+            '<div class="sl-muted" style="font-size:12px;margin-top:4px">' + esc(orderTitle(pendingOrders[0])) + ' · ' + money(pendingOrders[0].total_amount) + '</div>' +
             '<div style="display:flex;gap:8px;margin-top:10px">' +
               '<button type="button" id="sl-go-pending" class="ios-btn ios-btn-primary ios-btn-sm" style="flex:1">去支付</button>' +
               '<button type="button" id="sl-cancel-pending" class="ios-btn ios-btn-danger ios-btn-sm" style="flex:1">取消旧订单</button>' +
@@ -2331,6 +2331,127 @@
     })();
   }
 
+  // 订单显示名：加油包订单挂在当时的套餐下，要显示成加油包，不然像是又买了一次套餐
+  function orderTitle(o) {
+    var plan = (o.plan && o.plan.name) || '';
+    if (o.period === 'traffic_pack') return '流量加油包 ' + (Number(o.pack_gb) || 0) + ' GB';
+    return plan || '订阅订单';
+  }
+
+  // 流量加油包：流量快用完或已用完时按 GB 买。下单后走和套餐一样的订单支付弹窗
+  function openTrafficPackSheet() {
+    var data = null;
+    var picked = null;
+    var pending = null;
+    openSheet('流量加油包', '<div class="sl-muted" style="text-align:center;padding:24px">正在加载加油包...</div>');
+    var root = document.getElementById('sl-sheet-backdrop');
+
+    function alive() { return !!root && document.body.contains(root); }
+    function pack() { return data.packs.find(function (p) { return p.id === picked; }); }
+
+    function paint() {
+      if (!alive()) return;
+      var s = state.sub || {};
+      var used = (Number(s.u) || 0) + (Number(s.d) || 0);
+      var total = Number(s.transfer_enable) || 0;
+      var pct = total > 0 ? Math.min(100, used / total * 100) : 0;
+      var body = root.querySelector('.ios-sheet-body');
+      var sheet = root.querySelector('.ios-sheet');
+      var foot = sheet.querySelector('.ios-sheet-foot');
+      var usage =
+        '<div class="sl-tp-usage' + (pct >= 100 ? ' is-out' : '') + '">' +
+          '<div class="sl-tp-usage-row"><span>本期剩余流量</span><b class="sl-tabular">' + gb(Math.max(0, total - used)) + '</b></div>' +
+          '<div class="sl-tp-bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
+          '<div class="sl-tp-usage-sub sl-tabular"><span>已用 ' + gb(used) + ' / ' + gb(total) + '</span>' +
+            (Number(data.remaining) > 0 ? '<span>其中加油包剩 ' + gb(data.remaining) + '</span>' : '') + '</div>' +
+        '</div>';
+      if (!data.can_buy || !data.packs.length) {
+        body.innerHTML = usage + '<div class="sl-tp-empty">' + esc(data.reason || '当前套餐暂时没有可买的加油包') + '</div>';
+        if (foot) foot.remove();
+        return;
+      }
+      var p = pack();
+      body.innerHTML = usage +
+        '<div class="sl-tp-list" role="radiogroup" aria-label="选择加油包">' + data.packs.map(function (x) {
+          var on = x.id === picked;
+          return '<button type="button" role="radio" aria-checked="' + on + '" class="sl-tp-item' + (on ? ' is-on' : '') + '" data-tp="' + x.id + '">' +
+            '<span class="sl-tp-gb sl-tabular">' + esc(x.traffic_gb) + '<small>GB</small></span>' +
+            '<span class="sl-tp-info"><b>' + esc(x.name) + '</b><small class="sl-tabular">约 ' + money2(Math.round(x.price / x.traffic_gb)) + ' / GB</small></span>' +
+            '<span class="sl-tp-price sl-tabular">' + (Number(x.original_price) > Number(x.price) ? '<del>' + money2(x.original_price) + '</del>' : '') + money2(x.price) + '</span>' +
+          '</button>';
+        }).join('') + '</div>' +
+        '<ul class="sl-tp-notes">' +
+          '<li>付款后马上到账，不用重新导入订阅</li>' +
+          '<li>先用套餐流量，再用加油包；没用完的下个周期接着用，用完为止</li>' +
+          '<li>不延长套餐时间；套餐到期后暂停使用，续费后恢复</li>' +
+        '</ul>' +
+        (pending ?
+          '<div class="ios-card ios-card-pad sl-tp-pending">' +
+            '<b>有一笔未付款的订单</b>' +
+            '<span class="sl-muted">' + esc(orderTitle(pending)) + ' · ' + money(pending.total_amount) + '，付款或取消后才能买加油包</span>' +
+            '<button type="button" id="sl-tp-pending" class="ios-btn ios-btn-tinted ios-btn-sm">去处理</button>' +
+          '</div>' : '');
+      if (!foot) { foot = document.createElement('div'); foot.className = 'ios-sheet-foot'; sheet.appendChild(foot); }
+      var deduct = Math.min(Number(data.balance) || 0, Number(p.price));
+      foot.innerHTML =
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px">' +
+          '<div style="min-width:0"><div class="sl-muted" style="font-size:11.5px">' + (deduct > 0 ? '余额抵扣 ' + money2(deduct) + '，应付' : '应付金额') + '</div>' +
+            '<strong class="sl-tabular" style="font-size:22px;color:var(--ios-accent)">' + money2(p.price - deduct) + '</strong></div>' +
+          // 沿用下单按钮的 id：须知弹窗关闭后焦点会回到它
+          '<button type="button" id="sl-order-submit" class="ios-btn ios-btn-primary" style="flex:1;max-width:240px">购买 ' + esc(p.traffic_gb) + ' GB</button>' +
+        '</div>';
+
+      body.querySelectorAll('[data-tp]').forEach(function (el) {
+        el.addEventListener('click', function () {
+          picked = Number(el.getAttribute('data-tp'));
+          paint();
+          var cur = root.querySelector('[data-tp="' + picked + '"]');
+          if (cur) cur.focus({ preventScroll: true });
+        });
+      });
+      var pend = body.querySelector('#sl-tp-pending');
+      if (pend) pend.addEventListener('click', function () { openOrderDetailSheet(pending.trade_no); });
+      var submit = foot.querySelector('#sl-order-submit');
+      submit.addEventListener('click', function () {
+        submit.disabled = true;
+        loadOrderNotice().then(function (text) {
+          submit.disabled = false;
+          if (!alive()) return;
+          if (text) openOrderNotice(root, text, function () { buy(submit); });
+          else buy(submit);
+        }).catch(function (e) {
+          submit.disabled = false;
+          toast((e && e.message) || '购买须知加载失败，请重试', true);
+        });
+      });
+    }
+
+    function buy(btn) {
+      btn.disabled = true;
+      btn.textContent = '创建订单中...';
+      api('user/traffic-pack/save', { method: 'POST', body: { pack_id: picked } }).then(function (r) {
+        state.orders = null;
+        if (alive()) openOrderDetailSheet(r.data);
+      }).catch(function (e) {
+        toast(e.message, true);
+        // 多半是有未付款订单挡住了，查出来给个入口
+        api('user/order/fetch?status=0').then(function (ord) { pending = (ord.data || [])[0] || null; })
+          .catch(function () {}).then(paint);
+      });
+    }
+
+    Promise.all([api('user/traffic-pack/fetch'), api('user/getSubscribe')]).then(function (res) {
+      state.sub = res[1].data;
+      data = res[0].data || {};
+      data.packs = Array.isArray(data.packs) ? data.packs : [];
+      picked = data.packs.length ? data.packs[0].id : null;
+      paint();
+    }).catch(function (e) {
+      toast(e.message, true);
+      if (alive()) closeSheet();
+    });
+  }
+
   function openOrderDetailSheet(tradeNo) {
     openSheet('订单详情', '<div class="sl-muted" style="text-align:center;padding:24px">正在加载订单信息...</div>');
     Promise.all([
@@ -2360,7 +2481,7 @@
         var html =
           '<div class="ios-card ios-card-pad" style="margin-bottom:14px">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
-              '<span style="font-size:16px;font-weight:700">' + esc((order.plan && order.plan.name) || '订阅订单') + '</span>' +
+              '<span style="font-size:16px;font-weight:700">' + esc(orderTitle(order)) + '</span>' +
               '<span class="ios-pill ' + st[1] + '">' + st[0] + '</span>' +
             '</div>' +
             '<div class="sl-muted" style="font-size:12px">订单号：' + esc(order.trade_no) + '</div>' +
@@ -2514,7 +2635,7 @@
             }).then(function (resPay) {
               if (resPay.type === -1) {
                 closePayPlaceholder(payWin);
-                toast('支付成功，订阅已生效');
+                toast(order.period === 'traffic_pack' ? '支付成功，加油包已到账' : '支付成功，订阅已生效');
                 state.sub = null; state.orders = null;
                 closeSheet();
                 navigate('dashboard');
@@ -3430,6 +3551,9 @@
     return { avg: avg, days: days, end: end, short: !!end && days < end.days };
   }
 
+  // 流量快用完或已用完、且当前套餐有加油包可买（后端按后台设置的比例判断）
+  function canBuyPack(s) { return !!(s && s.traffic_pack && s.traffic_pack.can_buy); }
+
   function trafficForecastHtml() {
     var f = trafficForecast();
     if (!f) return '';
@@ -3440,7 +3564,9 @@
     }
     var hasReset = !!(s.plan && s.plan.reset_price != null && s.plan.reset_price !== '');
     var canRenew = subCanRenew(s);
-    var btn = hasReset
+    var btn = canBuyPack(s)
+      ? '<button type="button" class="sl-forecast-btn" data-traffic-pack>买加油包</button>'
+      : hasReset
       ? '<button type="button" class="sl-forecast-btn" data-nav="plan" data-param="' + esc(s.plan_id) + '" data-checkout-period="reset_price">买重置包</button>'
       : '<button type="button" class="sl-forecast-btn" data-nav="plan">' + (canRenew ? '升级套餐' : '看看套餐') + '</button>';
     return '<div class="sl-forecast is-short">' + ICONS.alert +
@@ -3524,6 +3650,8 @@
     };
     var canRenew = subCanRenew(s);
     var hasReset = !!(s.plan && s.plan.reset_price != null && s.plan.reset_price !== '');
+    var hasPack = canBuyPack(s);
+    var packLeft = Number(s.traffic_pack && s.traffic_pack.remaining) || 0;
     var renewBtn = canRenew
       ? '<button type="button" class="ios-btn ios-btn-sm" style="background:#fff;color:var(--ios-accent)" data-nav="plan" data-param="' + esc(s.plan_id) + '">' + (subStatus === 'expired' ? '立即续费' : '续费订阅') + '</button>'
       : '<button type="button" class="ios-btn ios-btn-sm" style="background:#fff;color:var(--ios-accent)" data-nav="plan">' + (subStatus === 'expired' ? '重新选购' : '升级套餐') + '</button>';
@@ -3536,21 +3664,22 @@
       alertText = '订阅已过期，节点已暂停使用，续费后立即恢复';
       alertBtn = canRenew ? '立即续费' : '重新选购';
     } else if (subStatus === 'exhausted') {
-      alertText = '本期流量已用尽' + (s.reset_day ? '，' + s.reset_day + ' 天后自动重置' : '') + (hasReset ? '，也可以购买流量重置包立即恢复' : '');
-      alertBtn = hasReset ? '购买重置包' : (canRenew ? '续费 / 升级' : '升级套餐');
+      alertText = '本期流量已用尽' + (s.reset_day ? '，' + s.reset_day + ' 天后自动重置' : '') + (hasPack ? '，买个加油包马上恢复使用' : hasReset ? '，也可以购买流量重置包立即恢复' : '');
+      alertBtn = hasPack ? '买加油包' : hasReset ? '购买重置包' : (canRenew ? '续费 / 升级' : '升级套餐');
     } else if (subStatus === 'ok' && daysLeft != null && daysLeft <= 7) {
       alertText = '订阅将在 ' + (daysLeft <= 1 ? '1 天内' : daysLeft + ' 天后') + '到期，续费后时长顺延，不影响使用';
       alertBtn = canRenew ? '去续费' : '升级套餐';
-    } else if (subStatus === 'ok' && pct >= 90) {
+    } else if (subStatus === 'ok' && (pct >= 90 || (hasPack && pct >= 80))) {
       alertText = '本期流量已用 ' + Math.floor(pct) + '%，仅剩 ' + gb(remain);
-      alertBtn = hasReset ? '购买重置包' : '';
+      alertBtn = hasPack ? '买加油包' : hasReset ? '购买重置包' : '';
     }
     if (alertText) {
       alertHtml =
         '<div class="sl-sub-alert ' + (subStatus === 'expired' ? 'is-danger' : 'is-warn') + '" role="status">' +
           '<span class="sl-sub-alert-icon" aria-hidden="true">' + ICONS.alert + '</span>' +
           '<span class="sl-sub-alert-text">' + esc(alertText) + '</span>' +
-          (alertBtn ? '<button type="button" class="ios-btn ios-btn-sm sl-sub-alert-btn" data-nav="plan"' + ((canRenew || hasReset) ? ' data-param="' + esc(s.plan_id) + '"' : '') + (alertBtn === '购买重置包' ? ' data-checkout-period="reset_price"' : '') + '>' + esc(alertBtn) + '</button>' : '') +
+          (alertBtn === '买加油包' ? '<button type="button" class="ios-btn ios-btn-sm sl-sub-alert-btn" data-traffic-pack>买加油包</button>' :
+            alertBtn ? '<button type="button" class="ios-btn ios-btn-sm sl-sub-alert-btn" data-nav="plan"' + ((canRenew || hasReset) ? ' data-param="' + esc(s.plan_id) + '"' : '') + (alertBtn === '购买重置包' ? ' data-checkout-period="reset_price"' : '') + '>' + esc(alertBtn) + '</button>' : '') +
         '</div>';
     }
 
@@ -3640,12 +3769,14 @@
                 '<div class="sl-tabular" style="display:flex;justify-content:space-between;font-size:12px;opacity:.9;margin-top:8px">' +
                   '<span>已用 ' + gb(used) + '（剩余 ' + gb(remain) + '）</span>' +
                   '<span>总计 ' + gb(total) + '</span>' +
-                '</div>' : '') +
+                '</div>' +
+                (packLeft > 0 ? '<div class="sl-tabular" style="font-size:12px;opacity:.9;margin-top:4px">含加油包剩余 ' + gb(packLeft) + '，用完为止</div>' : '') : '') +
               trafficForecastHtml() +
               '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:16px">' +
                 (subStatus === 'none'
                   ? '<button type="button" class="ios-btn ios-btn-sm" style="background:#fff;color:var(--ios-accent)" data-nav="plan">选购套餐</button>'
                   : renewBtn +
+                    (hasPack ? '<button type="button" class="ios-btn ios-btn-sm" style="background:rgba(255,255,255,.2);color:#fff" data-traffic-pack>买加油包</button>' : '') +
                     // 过期后订阅链接拉不到节点，复制/导入没意义，只留续费
                     (subStatus === 'expired' ? '' :
                       '<button type="button" class="ios-btn ios-btn-sm" style="background:rgba(255,255,255,.2);color:#fff" data-action="copy-sub">复制链接</button>' +
@@ -4299,7 +4430,7 @@
             var pending = Number(o.status) === 0;
             return '<div class="ios-row ios-row-clickable no-inset' + (pending ? ' sl-order-pending' : '') + '" data-order="' + esc(o.trade_no) + '">' +
               '<div style="flex:1;min-width:0">' +
-                '<div style="font-size:14.5px;font-weight:600">' + esc((o.plan && o.plan.name) || '订阅订单') + '</div>' +
+                '<div style="font-size:14.5px;font-weight:600">' + esc(orderTitle(o)) + '</div>' +
                 '<div class="sl-muted" style="font-size:12px">' + esc(o.trade_no) + ' · ' + fmtDate(o.created_at, true) + '</div>' +
                 (pending ?
                   '<div style="display:flex;gap:8px;margin-top:8px">' +
@@ -8214,6 +8345,10 @@
       });
     }
     bindKnowledgeItems();
+
+    document.querySelectorAll('[data-traffic-pack]').forEach(function (el) {
+      el.addEventListener('click', openTrafficPackSheet);
+    });
 
     // Profile
     document.querySelectorAll('[data-recharge]').forEach(function (el) {
