@@ -65,6 +65,35 @@ class ScreenTest extends TestCase
         ]);
     }
 
+    public function test_each_online_user_is_counted_on_one_node_only(): void
+    {
+        $now = time();
+        $hour = strtotime(date('Y-m-d H:00:00', $now));
+        $hk = $this->node('香港 01');
+        $us = $this->node('美国 01');
+        $us2 = $this->node('美国 02');
+        $child = $this->node('美国 01 中转', ['parent_id' => $us->id]);
+        $a = $this->user('a@example.com', ['t' => $now]);
+        $b = $this->user('b@example.com', ['t' => $now]);
+        $idle = $this->user('c@example.com', ['t' => $now - 7200]);
+        $rows = [
+            // a 在用香港，其余节点只有测速流量
+            [$a, $hk, 5_000_000, $now], [$a, $us, 900, $now], [$a, $us2, 900, $now],
+            // b 主要走美国 01 的子节点，算在主节点上
+            [$b, $hk, 900, $now], [$b, $us, 900, $now], [$b, $child, 3_000_000, $now], [$b, $us2, 900, $now],
+            // 10 分钟内没有流量的不算
+            [$idle, $us2, 9_000_000, $now - 3600],
+        ];
+        foreach ($rows as [$u, $s, $bytes, $at]) {
+            StatUserServer::create(['user_id' => $u->id, 'server_id' => $s->id, 'record_at' => $hour, 'u' => 0, 'd' => $bytes, 'last_at' => $at]);
+        }
+
+        $d = app(ScreenService::class)->all();
+
+        $this->assertSame(2, $d['kpi']['online_users']);
+        $this->assertSame(['香港 01' => 1, '美国 01' => 1, '美国 02' => 0], array_column($d['nodes'], 'users', 'name'));
+    }
+
     public function test_income_nodes_sources_and_masking(): void
     {
         $now = time();
@@ -87,6 +116,11 @@ class ScreenTest extends TestCase
         ]);
         StatServer::create(['server_id' => $hk->id, 'server_type' => 'vless', 'u' => 100, 'd' => 200, 'record_type' => 'd', 'record_at' => strtotime('today'), 'created_at' => $now, 'updated_at' => $now]);
         StatUserServer::create(['user_id' => $a->id, 'server_id' => $hk->id, 'record_at' => strtotime(date('Y-m-d H:00:00', $now)), 'u' => 10, 'd' => 20, 'last_at' => $now]);
+        // a 主要用香港，日本只有测速流量；b 主要用备用线路
+        $earlier = strtotime(date('Y-m-d H:00:00', $now)) - 7200;
+        foreach ([[$a, $jp, 5], [$b, $hk, 5], [$b, $spare, 5000]] as [$u, $s, $bytes]) {
+            StatUserServer::create(['user_id' => $u->id, 'server_id' => $s->id, 'record_at' => $earlier, 'u' => 0, 'd' => $bytes, 'last_at' => $earlier]);
+        }
         foreach ([[$a, $hk, '113.108.182.52'], [$a, $hk, '113.108.182.53'], [$a, $jp, '113.108.182.52'], [$b, $hk, '126.0.0.1'], [$b, $spare, '126.0.0.1']] as [$u, $s, $ip]) {
             NodeConnectionLog::create(['user_id' => $u->id, 'node_id' => $s->id, 'ip' => $ip, 'first_seen_at' => $now, 'last_seen_at' => $now, 'seen_count' => 1]);
         }
@@ -118,10 +152,11 @@ class ScreenTest extends TestCase
 
         // 同一人多个 IP 只算一次
         $this->assertEqualsCanonicalizing([['name' => '广东', 'users' => 1], ['name' => '日本', 'users' => 1]], $d['sources']['regions']);
-        $this->assertContains(['from' => '广东', 'to' => '香港', 'users' => 1], $d['sources']['flows']);
-        // 节点名认不出地区的归到「其他地区」
-        $this->assertContains(['from' => '日本', 'to' => '其他地区', 'users' => 1], $d['sources']['flows']);
-        $this->assertCount(4, $d['sources']['flows']);
+        // 每人只算到用得最多的地区；节点名认不出地区的归到「其他地区」
+        $this->assertEqualsCanonicalizing([
+            ['from' => '广东', 'to' => '香港', 'users' => 1],
+            ['from' => '日本', 'to' => '其他地区', 'users' => 1],
+        ], $d['sources']['flows']);
 
         $json = json_encode($d, JSON_UNESCAPED_UNICODE);
         $this->assertStringContainsString('al***@example.com', $json);

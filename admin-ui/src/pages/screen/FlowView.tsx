@@ -76,7 +76,7 @@ function stack(items: Array<{ name: string; value: number }>, top: number, heigh
   }));
 }
 
-/** 用户流向：左边是用户来源，右边是节点地区，带子粗细是近 24 小时连接的人数 */
+/** 用户流向：左边是用户来源，右边是节点地区，带子粗细是近 24 小时主要用这个地区的人数 */
 export function FlowView({ nodes, sources }: { nodes: ScreenNode[]; sources: ScreenData['sources'] }) {
   const { ref, w, h } = useSize<HTMLDivElement>();
   const { sites, lefts, link } = useMemo(() => build(nodes, sources), [nodes, sources]);

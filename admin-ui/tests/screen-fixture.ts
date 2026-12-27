@@ -10,8 +10,12 @@ export function screenMock(now = Math.floor(Date.now() / 1000)) {
     ['🇺🇸 洛杉矶 02 直连', '美国', 3, 12], ['🇺🇸 洛杉矶 住宅', '美国', 2, 6], ['🇯🇵 东京 01', '日本', 5, 24], ['🇯🇵 大阪 02', '日本', 0, 0, 'offline'],
     ['🇸🇬 新加坡 01', '新加坡', 2, 7], ['🇹🇼 台湾 住宅', '台湾', 1, 3], ['🇰🇷 首尔 01', '韩国', 0, 0, 'untracked'],
   ];
-  const from: Array<[string, number]> = [['广东', 21], ['江苏', 12], ['浙江', 11], ['上海', 8], ['四川', 7], ['北京', 6], ['山东', 5], ['福建', 4], ['日本', 3], ['湖北', 3]];
-  const to: Array<[string, number]> = [['香港', 0.62], ['美国', 0.3], ['日本', 0.22], ['新加坡', 0.1]];
+  // 每个用户只算到主要使用的一个地区，依次是下面 to 里的地区
+  const to = ['香港', '美国', '日本', '新加坡', '台湾'];
+  const from: Array<[string, number, number[]]> = [
+    ['广东', 21, [13, 4, 2, 1, 1]], ['江苏', 12, [7, 3, 2]], ['浙江', 11, [7, 3, 1]], ['上海', 8, [3, 3, 2]], ['四川', 7, [5, 2]],
+    ['北京', 6, [2, 3, 1]], ['山东', 5, [3, 2]], ['福建', 4, [2, 0, 0, 1, 1]], ['日本', 3, [0, 1, 2]], ['湖北', 3, [2, 1]],
+  ];
   return {
     now, utc_offset: offset,
     kpi: {
@@ -51,7 +55,7 @@ export function screenMock(now = Math.floor(Date.now() / 1000)) {
     machines: [] as unknown[],
     sources: {
       regions: from.map(([name, users]) => ({ name, users })), unknown: 2,
-      flows: from.flatMap(([f, n]) => to.map(([t, p]) => ({ from: f, to: t, users: Math.round(n * p) }))).filter((x) => x.users > 0),
+      flows: from.flatMap(([f, , list]) => list.map((users, i) => ({ from: f, to: to[i], users }))).filter((x) => x.users > 0),
     },
     alerts: [
       { key: 'server_offline', level: 'danger', title: '1 个节点掉线', detail: '启用中的主节点超过 10 分钟没有心跳。', count: 1, link: '/server-trend', items: ['大阪 02'] },

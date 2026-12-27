@@ -47,7 +47,7 @@ npm run test:e2e       # Playwright 冒烟测试（接口桩，不需要后端�
 
 ## 数据大屏
 
-`/screen`（`src/pages/screen/`，接口 `stat/getScreen`，后端 `ScreenService`）不套侧栏、不跟随三套主题。尺寸以 1920×1080 为设计稿，一律写成 `calc(N * var(--u))`，横屏任何比例都铺满；≤1000px 改单列滚动。中间的用户流向图是手写 SVG（`FlowView.tsx`）：左边用户来源、右边节点地区，带子粗细是近 24 小时连接人数，两侧超过 9 项的合并为「其他地区」。接口桩在 `tests/screen-fixture.ts`。
+`/screen`（`src/pages/screen/`，接口 `stat/getScreen`，后端 `ScreenService`）不套侧栏、不跟随三套主题。尺寸以 1920×1080 为设计稿，一律写成 `calc(N * var(--u))`，横屏任何比例都铺满；≤1000px 改单列滚动。中间的用户流向图是手写 SVG（`FlowView.tsx`）：左边用户来源、右边节点地区，带子粗细是近 24 小时主要用这个地区的人数（每人只算一个地区），两侧超过 9 项的合并为「其他地区」。接口桩在 `tests/screen-fixture.ts`。
 
 ## 界面风格
 

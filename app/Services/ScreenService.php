@@ -28,6 +28,7 @@ use Laravel\Horizon\Contracts\MetricsRepository;
  * - 收入：付费订单实付 + 已到账充值（同仪表盘、经营分析），按创建/到账时间归属；
  * - 在线用户：10 分钟内有流量上报（同仪表盘）；
  * - 在订付费用户：CapacityService（同「用户规模」页，已排除员工、测试号和免费套餐）；
+ * - 节点和地区的在用人数：每人只算在用得最多的节点上，合计不超过在线用户；
  * - 节点：只看启用中的主节点（同告警中心）；从没有过心跳的节点单独标出，不算离线。
  *
  * 大屏会投到公共场合，用户邮箱在这里就打码，接口不返回完整邮箱和任何 IP。
@@ -122,10 +123,7 @@ class ScreenService
         $now = time();
         $hourStart = $now - $now % 3600 - 23 * 3600;
 
-        $users = StatUserServer::where('last_at', '>=', $now - OnlineUserService::ONLINE_WINDOW)
-            ->groupBy('server_id')
-            ->selectRaw('server_id, COUNT(DISTINCT user_id) as cnt')
-            ->toBase()->pluck('cnt', 'server_id');
+        $users = $this->usersByMainNode($now - OnlineUserService::ONLINE_WINDOW);
         $traffic = StatServer::where('record_type', 'd')->where('record_at', '>=', strtotime('today'))
             ->groupBy('server_id')
             ->selectRaw('server_id, SUM(u + d) as total')
@@ -164,6 +162,33 @@ class ScreenService
             ];
         }
         return $list;
+    }
+
+    /**
+     * 每个在线用户只算在当前用得最多的那个节点上，各节点、各地区相加不会超过在线用户数。
+     * 客户端会定时给所有节点测速，每个节点都有几 KB 流量，按「有流量就算在用」会把一个人算进几十个节点。
+     *
+     * @return array<int, int> 主节点 ID => 人数（子节点算在主节点上）
+     */
+    private function usersByMainNode(int $since): array
+    {
+        $parents = Server::query()->whereNotNull('parent_id')->toBase()->pluck('parent_id', 'id');
+        $traffic = [];
+        $rows = StatUserServer::where('last_at', '>=', $since)
+            ->groupBy('user_id', 'server_id')
+            ->selectRaw('user_id, server_id, SUM(u + d) as total')
+            ->orderBy('server_id')
+            ->toBase()->get();
+        foreach ($rows as $r) {
+            $node = (int) ($parents[$r->server_id] ?? $r->server_id);
+            $traffic[(int) $r->user_id][$node] = ($traffic[(int) $r->user_id][$node] ?? 0) + (int) $r->total;
+        }
+        $count = [];
+        foreach ($traffic as $nodes) {
+            $main = (int) array_search(max($nodes), $nodes, true);
+            $count[$main] = ($count[$main] ?? 0) + 1;
+        }
+        return $count;
     }
 
     /**
@@ -349,17 +374,16 @@ class ScreenService
 
     /**
      * 近 24 小时用户从哪里连过来：按连接 IP 的归属地（中国大陆到省，其余到国家/地区）统计去重人数，
-     * flows 是「来源地 → 节点地区」的去重人数，画流向图用。
+     * flows 是「来源地 → 节点地区」的人数，画流向图用。每人只算到近 24 小时用得最多的那个地区：
+     * 客户端会定时给所有节点测速，按连接过的节点算，每个地区的人数都差不多。
      * 节点名认不出地区的归到「其他地区」。只用离线库，不把用户 IP 发给外部接口；返回里只有地区和人数，没有 IP。
      *
      * @return array{regions: list<array{name:string,users:int}>, flows: list<array{from:string,to:string,users:int}>, unknown:int}
      */
     private function sources(): array
     {
-        $nodeRegion = Server::query()->toBase()->pluck('name', 'id')->map(fn ($name) => LandingFacts::regionOf((string) $name)[1] ?? null);
         $regionOf = [];
         $users = [];
-        $flowUsers = [];
         $known = [];
         $seen = [];
         $rows = NodeConnectionLog::where('last_seen_at', '>=', time() - 86400)
@@ -372,9 +396,6 @@ class ScreenService
             if ($regionOf[$r->ip] !== null) {
                 $users[$regionOf[$r->ip]][$r->user_id] = true;
                 $known[$r->user_id] = true;
-                if ($nodeRegion->has($r->node_id)) {
-                    $flowUsers[$regionOf[$r->ip]][$nodeRegion[$r->node_id] ?? '其他地区'][$r->user_id] = true;
-                }
             }
         }
         $list = [];
@@ -382,13 +403,41 @@ class ScreenService
             $list[] = ['name' => (string) $name, 'users' => count($ids)];
         }
         usort($list, fn ($a, $b) => $b['users'] <=> $a['users']);
+        $main = $this->mainRegions(time() - 86400);
         $flows = [];
-        foreach ($flowUsers as $from => $targets) {
-            foreach ($targets as $to => $ids) {
-                $flows[] = ['from' => (string) $from, 'to' => (string) $to, 'users' => count($ids)];
+        foreach ($users as $from => $ids) {
+            $targets = array_count_values(array_values(array_intersect_key($main, $ids)));
+            foreach ($targets as $to => $count) {
+                $flows[] = ['from' => (string) $from, 'to' => (string) $to, 'users' => $count];
             }
         }
         usort($flows, fn ($a, $b) => $b['users'] <=> $a['users']);
         return ['regions' => $list, 'flows' => $flows, 'unknown' => count($seen) - count($known)];
+    }
+
+    /**
+     * 每个用户这段时间里用得最多的节点地区（按流量，子节点算在主节点上）。
+     *
+     * @return array<int, string> 用户 ID => 地区
+     */
+    private function mainRegions(int $since): array
+    {
+        $servers = Server::query()->toBase()->get(['id', 'name', 'parent_id'])->keyBy('id');
+        $traffic = [];
+        $rows = StatUserServer::where('last_at', '>=', $since)
+            ->groupBy('user_id', 'server_id')
+            ->selectRaw('user_id, server_id, SUM(u + d) as total')
+            ->orderBy('server_id')
+            ->toBase()->get();
+        foreach ($rows as $r) {
+            $node = $servers[$r->server_id] ?? null;
+            $node = $servers[$node->parent_id ?? 0] ?? $node;
+            if (!$node) {
+                continue;
+            }
+            $region = LandingFacts::regionOf((string) $node->name)[1] ?? '其他地区';
+            $traffic[(int) $r->user_id][$region] = ($traffic[(int) $r->user_id][$region] ?? 0) + (int) $r->total;
+        }
+        return array_map(fn (array $t) => (string) array_search(max($t), $t, true), $traffic);
     }
 }
