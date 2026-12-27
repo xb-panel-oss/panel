@@ -73,9 +73,9 @@ class Plugin extends AbstractPlugin implements PaymentInterface
         // Controlled per payment method by the `fee_inclusive` config flag
         // (1 = send total incl. handling, empty = send base only).
         if (!empty($this->getConfig('fee_inclusive'))) {
-            $gatewayAmount = $order['total_amount'] / 100;
+            $gatewayCents = (int) round($order['total_amount']);
         } else {
-            $gatewayAmount = ($order['total_amount'] - ($order['handling_amount'] ?? 0)) / 100;
+            $gatewayCents = (int) round($order['total_amount'] - ($order['handling_amount'] ?? 0));
         }
         // Each payment attempt gets a unique out_trade_no at the gateway.
         // Xboard reuses the same order trade_no when the user switches payment
@@ -88,7 +88,7 @@ class Plugin extends AbstractPlugin implements PaymentInterface
         // with the original value.
         $outTradeNo = $order['trade_no'] . '-' . time() . mt_rand(1000, 9999);
         $params = [
-            'money' => $gatewayAmount,
+            'money' => number_format($gatewayCents / 100, 2, '.', ''),
             'name' => $order['trade_no'],
             'notify_url' => $order['notify_url'],
             'return_url' => $order['return_url'],

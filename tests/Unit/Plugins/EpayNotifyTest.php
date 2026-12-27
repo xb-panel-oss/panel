@@ -197,6 +197,27 @@ class EpayNotifyTest extends TestCase
         $this->assertFalse($this->plugin()->notify($params));
     }
 
+    public function test_pay_money_is_rounded_to_two_decimals(): void
+    {
+        foreach ([2888.4, 2888.5, 2888.6] as $cents) {
+            $result = $this->plugin(['fee_inclusive' => '1'])->pay([
+                'trade_no' => '2026122712345678',
+                'total_amount' => $cents,
+                'handling_amount' => 0,
+                'notify_url' => 'https://example.com/notify',
+                'return_url' => 'https://example.com/',
+            ]);
+            parse_str(parse_url($result['data'], PHP_URL_QUERY), $query);
+            $this->assertMatchesRegularExpression('/^\d+\.\d{2}$/', $query['money']);
+        }
+        $result = $this->plugin(['fee_inclusive' => '1'])->pay([
+            'trade_no' => '2026122712345678', 'total_amount' => 2888.6, 'handling_amount' => 0,
+            'notify_url' => 'https://example.com/notify', 'return_url' => 'https://example.com/',
+        ]);
+        parse_str(parse_url($result['data'], PHP_URL_QUERY), $query);
+        $this->assertSame('28.89', $query['money']);
+    }
+
     private function plugin(array $config = []): Plugin
     {
         $plugin = new Plugin('epay');

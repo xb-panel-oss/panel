@@ -66,7 +66,7 @@ class Plugin extends AbstractPlugin implements PaymentInterface
             $gateway->setBizContent([
                 'subject' => $this->getConfig('product_name') ?? (admin_setting('app_name', 'XBoard') . ' - 订阅'),
                 'out_trade_no' => $order['trade_no'],
-                'total_amount' => $order['total_amount'] / 100
+                'total_amount' => number_format(round($order['total_amount']) / 100, 2, '.', '')
             ]);
             $gateway->send();
             return [
