@@ -23,11 +23,13 @@ class PaymentLimitTest extends TestCase
         $this->assertTrue($p->exceedsLimit(20001));
     }
 
-    public function test_wechat_limit_500(): void
+    public function test_wechat_unlimited_when_limit_removed(): void
     {
-        $p = $this->payment(['max_amount_yuan' => 500]);
-        $this->assertFalse($p->exceedsLimit(50000));
-        $this->assertTrue($p->exceedsLimit(50001));
+        // 微信通道放开限额：config 不填 max_amount_yuan，超 ¥200/¥500 均可用
+        $p = $this->payment([]);
+        $this->assertFalse($p->exceedsLimit(29900));
+        $this->assertFalse($p->exceedsLimit(59900));
+        $this->assertNull($p->maxAmountCents());
     }
 
     public function test_no_limit_when_unset(): void

@@ -251,7 +251,7 @@ class OrderController extends Controller
         }
 
         if ($request->input('trade_no') && $methods->isEmpty()) {
-            return $this->fail([400, '该订单金额暂无可用支付方式（单笔限额：支付宝 ¥200、微信 ¥500），请点右下角联系客服或提交工单处理']);
+            return $this->fail([400, '该订单金额暂无可用支付方式（支付宝单笔限额 ¥200），请点右下角联系客服或提交工单处理']);
         }
 
         return $this->success($methods->map(fn ($m) => array_merge($m->only([
