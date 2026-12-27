@@ -106,7 +106,8 @@ class CheckCommission extends Command
             if (!isset($commissionShareLevels[$l])) continue;
             $commissionBalance = $order->commission_balance * ($commissionShareLevels[$l] / 100);
             if (!$commissionBalance) continue;
-            if ((int)admin_setting('withdraw_close_enable', 0)) {
+            $withdrawClosed = (bool)(int)admin_setting('withdraw_close_enable', 0);
+            if ($withdrawClosed) {
                 BalanceLogService::with(
                     ['type' => BalanceLog::TYPE_COMMISSION, 'trade_no' => $order->trade_no, 'remark' => '邀请佣金（已关闭提现，直接入余额）'],
                     fn () => $inviter->increment('balance', $commissionBalance)
@@ -128,6 +129,20 @@ class CheckCommission extends Command
             // 佣金到账邮件提醒
             try {
                 $invitedUser = User::find($order->user_id);
+                if ($withdrawClosed) {
+                    // 提现关闭时佣金直接进普通余额，邮件按账户余额口径写，不提提现
+                    $balanceLabel = '账户余额';
+                    $totalBalance = $inviter->balance;
+                    $balanceNote = '佣金已直接到账您的账户余额，下单时可直接抵扣。';
+                } else {
+                    $balanceLabel = '佣金余额';
+                    $totalBalance = $inviter->commission_balance;
+                    $limit = (float)admin_setting('commission_withdraw_limit', 100);
+                    $limitText = rtrim(rtrim(number_format($limit, 2, '.', ''), '0'), '.');
+                    $methods = admin_setting('commission_withdraw_method', []);
+                    $methods = is_array($methods) ? array_values(array_filter($methods, 'is_string')) : [];
+                    $balanceNote = '满 ¥' . $limitText . ' 即可提现' . ($methods ? '（' . implode('/', $methods) . '）' : '') . '。';
+                }
                 SendEmailJob::dispatch([
                     'email' => $inviter->email,
                     'subject' => admin_setting('app_name', 'XBoard') . ' - 您获得了一笔邀请佣金',
@@ -138,7 +153,9 @@ class CheckCommission extends Command
                         // 只给邀请人看打码后的邮箱，与“我的奖励”页面一致
                         'invited_email' => $invitedUser ? \App\Services\InviteRewardService::maskEmail($invitedUser->email) : '',
                         'order_amount' => number_format($order->total_amount / 100, 2),
-                        'total_balance' => number_format($inviter->commission_balance / 100, 2),
+                        'balance_label' => $balanceLabel,
+                        'total_balance' => number_format($totalBalance / 100, 2),
+                        'balance_note' => $balanceNote,
                     ],
                 ]);
             } catch (\Exception $e) {
