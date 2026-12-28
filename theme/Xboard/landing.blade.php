@@ -41,7 +41,7 @@
   <link rel="stylesheet" href="/brand/brand.css?v={{ urlencode($version ?? '') }}" />
   <title>星屿</title>
   <style>
-    /* 星屿 StarLink · 访客落地页（三套后台可切换配色：清爽科技蓝 / 深黑极客 / 暖白轻奢） */
+    /* 星屿 · 访客落地页（三套后台可切换配色：清爽科技蓝 / 深黑极客 / 暖白轻奢） */
     :where(#sl-landing,#sl-landing *){box-sizing:border-box;margin:0;padding:0}
 
     /* 1. 清爽科技蓝（默认） */

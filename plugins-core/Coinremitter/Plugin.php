@@ -69,8 +69,8 @@ class Plugin extends AbstractPlugin implements PaymentInterface
         $params = [
             'amount' => sprintf('%.2f', $order['total_amount'] / 100),
             'fiat_currency' => 'CNY',
-            'name' => 'StarLink-' . $order['trade_no'],
-            'description' => 'StarLink plan order ' . $order['trade_no'],
+            'name' => 'XingYu-' . $order['trade_no'],
+            'description' => 'XingYu plan order ' . $order['trade_no'],
             'notify_url' => $order['notify_url'],
             'success_url' => $order['return_url'],
             'expiry_time_in_minutes' => (string) $expiry,
@@ -158,7 +158,7 @@ class Plugin extends AbstractPlugin implements PaymentInterface
 
     /**
      * 从查单结果里取出下单时写入的订单号：优先 custom_data1，
-     * 其次账单名 "StarLink-{trade_no}"（见 pay()）。都取不到返回 null。
+     * 其次账单名 "XingYu-{trade_no}"（见 pay()，旧账单为 StarLink- 前缀，一并兼容）。都取不到返回 null。
      */
     private function invoiceTradeNo(array $invoice): ?string
     {
@@ -170,10 +170,14 @@ class Plugin extends AbstractPlugin implements PaymentInterface
             }
         }
         $name = $invoice['name'] ?? null;
-        if (is_string($name) && str_starts_with($name, 'StarLink-')) {
-            $fromName = trim(substr($name, strlen('StarLink-')));
-            if ($fromName !== '') {
-                return $fromName;
+        if (is_string($name)) {
+            foreach (['XingYu-', 'StarLink-'] as $prefix) {
+                if (str_starts_with($name, $prefix)) {
+                    $fromName = trim(substr($name, strlen($prefix)));
+                    if ($fromName !== '') {
+                        return $fromName;
+                    }
+                }
             }
         }
         return null;

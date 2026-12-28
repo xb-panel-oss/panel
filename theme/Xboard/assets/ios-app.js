@@ -1,5 +1,5 @@
 /* ==========================================================================
-   星屿 StarLink · iOS 26 Liquid Glass Console SPA
+   星屿 · iOS 26 Liquid Glass Console SPA
    Zero-build ES5/ES6 module speaking directly to Xboard /api/v1/*
    ========================================================================== */
 (function () {
@@ -142,7 +142,7 @@
 
   /* -------------------- Utilities -------------------- */
   function settings() { return window.settings || {}; }
-  function siteTitle() { return settings().title || '星屿StarLink'; }
+  function siteTitle() { return settings().title || '星屿'; }
   function currencySymbol() { return (state.userConfig && state.userConfig.currency_symbol) || '¥'; }
 
   function esc(s) {
@@ -1476,11 +1476,11 @@
       var blob = new Blob([text], { type: 'text/yaml' });
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'StarLink.yaml';
+      a.download = '星屿.yaml';
       document.body.appendChild(a);
       a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
-      toast('已导出 StarLink.yaml');
+      toast('已导出 星屿.yaml');
     }).catch(function () {
       toast('导出失败，请复制订阅链接手动导入', true);
     });
@@ -1539,7 +1539,7 @@
         })() +
         '<div class="ios-row ios-row-clickable" data-action="export-yaml">' +
           '<div class="ios-badge-icon" style="background:var(--ios-teal)">' + ICONS.download + '</div>' +
-          '<div style="flex:1"><div style="font-size:14px;font-weight:600">导出配置文件 (StarLink.yaml)</div><div class="sl-muted" style="font-size:12px">Clash Meta 标准 YAML 直接下载</div></div>' +
+          '<div style="flex:1"><div style="font-size:14px;font-weight:600">导出配置文件 (星屿.yaml)</div><div class="sl-muted" style="font-size:12px">Clash Meta 标准 YAML 直接下载</div></div>' +
           '<span class="sl-faint">›</span>' +
         '</div>' +
       '</div>';
@@ -3840,7 +3840,7 @@
                 '</div>' +
                 '<div class="ios-row ios-row-clickable" data-action="export-yaml">' +
                   '<div class="ios-badge-icon" style="background:var(--ios-teal)">' + ICONS.download + '</div>' +
-                  '<div style="flex:1"><div style="font-size:14px;font-weight:600">导出配置文件 (StarLink.yaml)</div><div class="sl-muted" style="font-size:12px">Clash Meta 标准 YAML 直接下载</div></div>' +
+                  '<div style="flex:1"><div style="font-size:14px;font-weight:600">导出配置文件 (星屿.yaml)</div><div class="sl-muted" style="font-size:12px">Clash Meta 标准 YAML 直接下载</div></div>' +
                   '<span class="sl-faint">›</span>' +
                 '</div>'
                 : '<div class="ios-row ios-row-clickable" data-nav="plan">' +

@@ -4,7 +4,7 @@
     "type": "feature",
     "version": "1.0.0",
     "description": "在订阅节点列表顶部插入官网/提示等静态信息行（克隆香港直连节点，用户误选也能正常连接）",
-    "author": "StarLink",
+    "author": "星屿",
     "require": {
         "xboard": ">=1.0.0"
     },

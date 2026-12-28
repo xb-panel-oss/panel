@@ -40,7 +40,7 @@ return 1;
 }
 
 if ($this->option('primary')) {
-$subject = '星屿StarLink 主通道发信验证';
+$subject = '星屿 主通道发信验证';
 } else {
 // 把主通道指向一个必定拒绝连接的地址，模拟 Resend 故障；
 // 随后走正常 sendEmail，主通道失败后应自动切到 Mailjet。
@@ -48,7 +48,7 @@ $subject = '星屿StarLink 主通道发信验证';
 Config::set('mail.host', '127.0.0.1');
 Config::set('mail.port', 1);
 Mail::purge();
-$subject = '星屿StarLink 备用通道（Mailjet）发信验证';
+$subject = '星屿 备用通道（Mailjet）发信验证';
 }
 
 $log = MailService::sendEmail([
@@ -56,7 +56,7 @@ $log = MailService::sendEmail([
 'subject' => $subject,
 'template_name' => 'verify',
 'template_value' => [
-'name' => '星屿StarLink',
+'name' => '星屿',
 'code' => '000000',
 'url' => 'https://store.sp1128.top',
 ],

@@ -12,7 +12,7 @@
       'base_url' => '/',
       'title' => $title,
       'version' => $version,
-      // 后台没单独设置站点 logo 时用星屿 StarLink 默认 logo
+      // 后台没单独设置站点 logo 时用星屿默认 logo
       'logo' => $logo ?: '/brand/logo-blue-128.png',
       'secure_path' => $secure_path,
     ];

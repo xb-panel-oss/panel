@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../theme/Xboard');
 const port = Number(process.env.THEME_PREVIEW_PORT || 4186);
-const values = { title: '星屿StarLink', theme: 'Xboard', version: 'local-preview', description: '星屿用户端本地样式预览', logo: '' };
+const values = { title: '星屿', theme: 'Xboard', version: 'local-preview', description: '星屿用户端本地样式预览', logo: '' };
 
 async function render(name) {
   let html = await fs.readFile(path.join(root, `${name}.blade.php`), 'utf8');

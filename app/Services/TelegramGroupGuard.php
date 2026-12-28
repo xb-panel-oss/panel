@@ -137,7 +137,7 @@ class TelegramGroupGuard
 
     public static function priceText(): string
     {
-        return "💰 星屿 StarLink 套餐（月付）\n"
+        return "💰 星屿套餐（月付）\n"
             . "• 精品线路 80G：¥28.88/月起（香港双入口三网优化中转，晚高峰更稳）\n"
             . "• 普通线路 80G：¥18.88/月起\n"
             . "还有 150G / 300G 等更大流量和季付、年付可选，不限设备。\n"
@@ -170,7 +170,7 @@ class TelegramGroupGuard
      */
     public static function buildWelcomeText(array $members): string
     {
-        return "👋 欢迎 " . self::mentions($members) . " 加入星屿 StarLink 群组！\n\n"
+        return "👋 欢迎 " . self::mentions($members) . " 加入星屿群组！\n\n"
             . "📣 先加一下我们的频道，线路维护和重要消息会在那里第一时间通知：\n"
             . self::CHANNEL_URL . "\n\n"
             . "🤖 建议私聊机器人 @" . self::BOT_USERNAME . " 绑定账号：发送 /bind + 您的订阅链接，"
@@ -190,7 +190,7 @@ class TelegramGroupGuard
     {
         $parts = [];
         if (!empty($verifyMembers)) {
-            $parts[] = "👋 欢迎 " . self::mentions($verifyMembers) . " 加入星屿 StarLink 群组！\n\n"
+            $parts[] = "👋 欢迎 " . self::mentions($verifyMembers) . " 加入星屿群组！\n\n"
                 . "🔐 为防广告号进群，新成员需要先完成验证才能发言（您已被暂时禁言）：\n"
                 . "请私聊机器人 @" . self::BOT_USERNAME . "，发送 /bind + 您的订阅链接"
                 . "（也可以直接把订阅链接发给机器人），验证通过会自动解禁。\n"
