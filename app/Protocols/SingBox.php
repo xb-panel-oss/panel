@@ -138,45 +138,49 @@ class SingBox extends AbstractProtocol
         $proxies = [];
         foreach ($this->servers as $item) {
             $protocol_settings = $item['protocol_settings'];
+            // Per-server password (derived_code/fixed/plain), same as
+            // ClashMeta: derived_code entrances only accept the derived
+            // credential, so issuing the user's base UUID here made every
+            // derived VLESS/HY2/... node unusable in sing-box format (and
+            // leaked the base UUID). Plain nodes are unaffected:
+            // generateServerPassword() returns the base UUID for them.
             if ($item['type'] === Server::TYPE_SHADOWSOCKS) {
                 $ssConfig = $this->buildShadowsocks($item['password'], $item);
                 $proxies[] = $ssConfig;
             }
             if ($item['type'] === Server::TYPE_TROJAN) {
-                $trojanConfig = $this->buildTrojan($this->user['uuid'], $item);
+                $trojanConfig = $this->buildTrojan($item['password'], $item);
                 $proxies[] = $trojanConfig;
             }
             if ($item['type'] === Server::TYPE_VMESS) {
-                $vmessConfig = $this->buildVmess($this->user['uuid'], $item);
+                $vmessConfig = $this->buildVmess($item['password'], $item);
                 $proxies[] = $vmessConfig;
             }
             if (
                 $item['type'] === Server::TYPE_VLESS
                 && in_array(data_get($protocol_settings, 'network'), ['tcp', 'ws', 'grpc', 'http', 'quic', 'httpupgrade'])
             ) {
-                $vlessConfig = $this->buildVless($this->user['uuid'], $item);
+                $vlessConfig = $this->buildVless($item['password'], $item);
                 $proxies[] = $vlessConfig;
             }
             if ($item['type'] === Server::TYPE_HYSTERIA) {
-                $hysteriaConfig = $this->buildHysteria($this->user['uuid'], $item);
+                $hysteriaConfig = $this->buildHysteria($item['password'], $item);
                 $proxies[] = $hysteriaConfig;
             }
             if ($item['type'] === Server::TYPE_TUIC) {
-                $tuicConfig = $this->buildTuic($this->user['uuid'], $item);
+                $tuicConfig = $this->buildTuic($item['password'], $item);
                 $proxies[] = $tuicConfig;
             }
             if ($item['type'] === Server::TYPE_ANYTLS) {
-                // Use the per-server password (derived_code/fixed), not the
-                // user's base UUID: entrance anytls users are derived-only.
                 $anytlsConfig = $this->buildAnyTLS($item['password'], $item);
                 $proxies[] = $anytlsConfig;
             }
             if ($item['type'] === Server::TYPE_SOCKS) {
-                $socksConfig = $this->buildSocks($this->user['uuid'], $item);
+                $socksConfig = $this->buildSocks($item['password'], $item);
                 $proxies[] = $socksConfig;
             }
             if ($item['type'] === Server::TYPE_HTTP) {
-                $httpConfig = $this->buildHttp($this->user['uuid'], $item);
+                $httpConfig = $this->buildHttp($item['password'], $item);
                 $proxies[] = $httpConfig;
             }
         }
@@ -761,7 +765,7 @@ class SingBox extends AbstractProtocol
             $array['token'] = $password;
         } else {
             // 固定凭证（转售节点）：UUID 与密码是两个不同的固定值时分别取用；
-            // 注意 SingBox 调用方传的是 $this->user['uuid'] 而非 $item['password']，故直接从 protocol_settings 读固定值，未配置则回落到 $password
+            // 与 ClashMeta 一致：固定值优先，未配置则回落到传入的 $password（派生/基础凭证）
             $array['uuid'] = data_get($protocol_settings, 'fixed_uuid') ?: $password;
             $array['password'] = data_get($protocol_settings, 'fixed_password') ?: $password;
         }
