@@ -168,6 +168,7 @@ class Stash extends AbstractProtocol
         // 商城走 Cloudflare，国内直连 CF 会被 GFW 拦 TLS 握手，客户打不开商城。
         // 直接去掉，不针对本站写规则，store 域名走正常规则链、兜底 MATCH 走代理。
 
+        $config = $this->injectHostAliasHosts($config);
         $yaml = Yaml::dump($config, 2, 4, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE);
         $yaml = str_replace('$app_name', admin_setting('app_name', 'XBoard'), $yaml);
         return response($yaml)

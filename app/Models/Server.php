@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
  * @property string $name 节点名称
  * @property string $type 服务类型
  * @property string $host 主机地址
+ * @property string|null $host_alias 入口隐藏诱饵域名（订阅下发，真实入口留在 host）
  * @property string|int $port 端口
  * @property int|null $server_port 服务器端口
  * @property array|null $group_ids 分组IDs

@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Services\Plugin\HookManager;
+use App\Services\ServerService;
 
 abstract class AbstractProtocol
 {
@@ -82,6 +83,37 @@ abstract class AbstractProtocol
      * @return mixed
      */
     abstract public function handle();
+
+    /**
+     * Clash 系 hosts 注入：配了 host_alias 的节点，proxies 里下发诱饵
+     * 域名，这里把 诱饵域名 -> 真实入口 IP 写进顶层 hosts，客户端不经
+     * 公共 DNS 解析诱饵域名，防污染也防诱饵域名被单独封解析。
+     * 模板原有 hosts 保留，同名时生成映射覆盖模板预置。
+     * 无 alias 节点时原样返回，产物零变化。
+     */
+    protected function injectHostAliasHosts(array $config): array
+    {
+        $hosts = [];
+        foreach ($this->servers as $server) {
+            $alias = trim((string) ($server['host_alias'] ?? ''));
+            $realHost = trim((string) ($server['real_host'] ?? ''));
+            if ($alias === '' || $realHost === '' || $alias === $realHost) {
+                continue;
+            }
+            $ips = ServerService::resolveHostIps($realHost);
+            if ($ips) {
+                $hosts[$alias] = count($ips) === 1 ? $ips[0] : $ips;
+            }
+        }
+        if (!$hosts) {
+            return $config;
+        }
+        $config['hosts'] = array_merge(
+            is_array($config['hosts'] ?? null) ? $config['hosts'] : [],
+            $hosts
+        );
+        return $config;
+    }
 
     /**
      * 根据客户端版本过滤不兼容的服务器

@@ -91,6 +91,10 @@ class ClientController extends Controller
             $servers = ServerService::withoutCompatNodes($servers);
         }
 
+        // 入口隐藏：配了 host_alias 的节点下发诱饵域名，真实入口只留在
+        // real_host 供 Clash 系注入 hosts。未配的节点产物零变化。
+        $servers = ServerService::applyHostAlias($servers);
+
         $serversFiltered = $this->filterServers(
             servers: $servers,
             allowedTypes: $requestedTypes,

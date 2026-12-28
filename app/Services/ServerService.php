@@ -155,6 +155,65 @@ class ServerService
     }
 
     /**
+     * 入口隐藏改写：节点配了 host_alias（诱饵域名）时，订阅下发的 host
+     * 换成诱饵域名，真实入口留在 real_host 供 Clash 系生成器注入 hosts
+     * 映射。未配 host_alias 的节点原样返回，产物与上线前完全一致。
+     *
+     * 诱饵域名本身也应在公共 DNS 解析到真实入口：不支持 hosts 的格式
+     * （Shadowrocket/通用链接/Surge/Loon/QuantumultX/SingBox）靠 DNS 解析
+     * 诱饵域名连接，换入口时改诱饵域名 DNS 即可，用户不用刷新。
+     * Clash 系另注入 hosts 钉住真实 IP 防污染，换入口后该格式需刷新一次。
+     *
+     * @param array<int, array<string, mixed>> $servers getAvailableServers() 的结果
+     * @return array<int, array<string, mixed>>
+     */
+    public static function applyHostAlias(array $servers): array
+    {
+        return array_map(function ($server) {
+            $alias = trim((string) ($server['host_alias'] ?? ''));
+            if ($alias === '' || $alias === (string) ($server['host'] ?? '')) {
+                unset($server['host_alias']);
+                return $server;
+            }
+            $server['real_host'] = $server['host'];
+            $server['host'] = $alias;
+            return $server;
+        }, $servers);
+    }
+
+    /**
+     * 解析真实入口 host 的 IP 列表（A + AAAA），供 Clash 系 hosts 映射。
+     * host 本身是 IP 时直接返回；解析失败返回空数组，生成器跳过注入，
+     * 客户端回落到诱饵域名的公共 DNS 解析，不会因此断连。
+     * 结果缓存 5 分钟，预生成每 2 分钟跑一轮不会反复查 DNS。
+     *
+     * @return string[]
+     */
+    public static function resolveHostIps(string $host): array
+    {
+        $host = trim($host, "[] \t\n\r\0\x0B");
+        if ($host === '') {
+            return [];
+        }
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            return [$host];
+        }
+
+        return Cache::remember('host_alias_ips_' . md5(strtolower($host)), 300, function () use ($host) {
+            $ips = [];
+            foreach (['A' => 'ip', 'AAAA' => 'ipv6'] as $type => $key) {
+                $records = @dns_get_record($host, constant('DNS_' . $type)) ?: [];
+                foreach ($records as $record) {
+                    if (!empty($record[$key])) {
+                        $ips[] = $record[$key];
+                    }
+                }
+            }
+            return array_values(array_unique($ips));
+        });
+    }
+
+    /**
      * 根据权限组获取可用的用户列表
      * @param array $groupIds
      * @return Collection

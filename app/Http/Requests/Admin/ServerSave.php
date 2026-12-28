@@ -135,6 +135,7 @@ class ServerSave extends FormRequest
             'machine_id' => 'nullable|integer',
             'enabled' => 'nullable|boolean',
             'host' => 'required',
+            'host_alias' => 'nullable|string|max:255',
             'port' => 'required',
             'server_port' => 'required',
             'tags' => 'nullable|array',
