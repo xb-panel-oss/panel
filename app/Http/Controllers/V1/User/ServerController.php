@@ -17,7 +17,7 @@ class ServerController extends Controller
         $servers = [];
         $userService = new UserService();
         if ($userService->isAvailable($user)) {
-            $servers = ServerService::getAvailableServers($user);
+            $servers = ServerService::withoutCompatNodes(ServerService::getAvailableServers($user));
         }
         $eTag = sha1(json_encode(array_column($servers, 'cache_key')));
         if (strpos($request->header('If-None-Match', ''), $eTag) !== false ) {

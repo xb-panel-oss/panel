@@ -85,6 +85,12 @@ class ClientController extends Controller
         $protocolClassName = app('protocols.manager')->matchProtocolClassName($clientInfo['flag'])
             ?? General::class;
 
+        // 通用格式（v2rayN / v2rayNG / 未识别客户端）可能不支持 AnyTLS，继续下发全部旧节点；
+        // 其余格式去掉「仅兼容」节点。放在这里而不是钩子里，直接调用 doSubscribe 的也会生效。
+        if ($protocolClassName !== General::class) {
+            $servers = ServerService::withoutCompatNodes($servers);
+        }
+
         $serversFiltered = $this->filterServers(
             servers: $servers,
             allowedTypes: $requestedTypes,

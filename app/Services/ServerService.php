@@ -134,6 +134,27 @@ class ServerService
     }
 
     /**
+     * 去掉带「仅兼容」标签的旧节点（换协议期间与新节点并行保留的那一份）。
+     *
+     * 列表里没有任何 AnyTLS 节点时原样返回：某个权限组漏补新节点，
+     * 宁可继续下发旧节点，也不能让用户没有节点可用。
+     *
+     * @param array<int, array<string, mixed>> $servers getAvailableServers() 的结果
+     * @return array<int, array<string, mixed>>
+     */
+    public static function withoutCompatNodes(array $servers): array
+    {
+        if (!in_array(Server::TYPE_ANYTLS, array_column($servers, 'type'), true)) {
+            return $servers;
+        }
+
+        return array_values(array_filter(
+            $servers,
+            fn($server) => !in_array(Server::TAG_COMPAT_ONLY, (array) ($server['tags'] ?? []), true)
+        ));
+    }
+
+    /**
      * 根据权限组获取可用的用户列表
      * @param array $groupIds
      * @return Collection

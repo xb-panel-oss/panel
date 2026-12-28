@@ -133,7 +133,7 @@ class SpeedtestAppService
      */
     public function nodesFor(User $user, bool $probe): array
     {
-        $servers = ServerService::getAvailableServers($user);
+        $servers = ServerService::withoutCompatNodes(ServerService::getAvailableServers($user));
         if ($probe) {
             $servers = array_values(array_filter($servers, function ($s) {
                 return !data_get($s, 'protocol_settings.fixed_uuid') && !data_get($s, 'protocol_settings.fixed_password');

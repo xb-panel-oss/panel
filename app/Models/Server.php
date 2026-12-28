@@ -71,6 +71,11 @@ class Server extends Model
     public const TYPE_NAIVE = 'naive';
     public const TYPE_HTTP = 'http';
     public const TYPE_MIERU = 'mieru';
+    /**
+     * 节点标签「仅兼容」：换协议期间保留的旧节点，只发给可能不支持新协议的客户端。
+     * 规则见 ServerService::withoutCompatNodes。
+     */
+    public const TAG_COMPAT_ONLY = '仅兼容';
     public const STATUS_OFFLINE = 0;
     public const STATUS_ONLINE_NO_PUSH = 1;
     public const STATUS_ONLINE = 2;
