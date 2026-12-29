@@ -32,7 +32,10 @@ class TelegramAiReplyTest extends TestCase
         $reply = TelegramAiReply::reply('精品多少钱', 'price', ['api_key' => 'test']);
         $this->assertStringContainsString('28.88', $reply);
         Http::assertSent(fn ($request) => str_contains($request['messages'][0]['content'], '星屿知识库')
-            && str_contains($request['messages'][0]['content'], '误触'));
+            && str_contains($request['messages'][0]['content'], '误触')
+            && $request->url() === 'https://api.deepseek.com/chat/completions'
+            && $request['model'] === 'deepseek-flash'
+            && $request['thinking']['type'] === 'disabled');
     }
 
     public function test_api_failure_returns_null(): void

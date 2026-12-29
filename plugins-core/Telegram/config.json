@@ -359,26 +359,26 @@
         "group_ai_enable": {
             "type": "boolean",
             "default": false,
-            "label": "群 AI 智能回复",
-            "description": "关键词触发后先由 AI 根据完整消息判断是否误触（误触不回），确属提问时依据知识库生成回复。需填下方接口地址/密钥/模型（OpenAI 兼容接口）；未填密钥或调用失败时回退静态回复"
+            "label": "群 AI 智能回复（DeepSeek）",
+            "description": "关键词触发后先由 DeepSeek 根据完整消息判断是否误触（误触不回），确属提问时依据知识库生成回复。填下方 DeepSeek 密钥并打开开关即生效；未填密钥或调用失败时回退静态回复"
         },
         "group_ai_base_url": {
             "type": "string",
-            "default": "https://api.openai.com/v1",
-            "label": "AI 接口地址",
-            "description": "OpenAI 兼容接口地址，如 https://api.openai.com/v1 或中转地址"
+            "default": "https://api.deepseek.com",
+            "label": "AI 接口地址（DeepSeek）",
+            "description": "DeepSeek OpenAI 兼容接口地址，默认 https://api.deepseek.com，不要加 /v1"
         },
         "group_ai_api_key": {
             "type": "string",
             "default": "",
-            "label": "AI 接口密钥",
-            "description": "AI 接口的 API Key，只存在服务器配置里"
+            "label": "DeepSeek API 密钥",
+            "description": "在 DeepSeek 开放平台创建的 API Key，只存在服务器配置里，不要发到聊天或群里"
         },
         "group_ai_model": {
             "type": "string",
-            "default": "gpt-4o-mini",
-            "label": "AI 模型",
-            "description": "模型名，如 gpt-4o-mini"
+            "default": "deepseek-flash",
+            "label": "AI 模型（DeepSeek）",
+            "description": "默认 deepseek-flash；旧模型名 deepseek-chat 已下线，不要填"
         }
     }
 }

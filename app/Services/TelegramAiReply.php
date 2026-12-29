@@ -9,13 +9,19 @@ use Illuminate\Support\Facades\Log;
  * Telegram 群 AI 回复：关键词触发后，先由 AI 根据完整消息判断是否误触，
  * 误触不回复；确属提问时，只依据下方知识库生成简短回复。
  *
- * 接口为 OpenAI 兼容的 chat/completions，地址/密钥/模型在 Telegram 插件
- * 后台配置（group_ai_*）。未配置密钥时不调用，调用方回退静态回复。
+ * 接口为 DeepSeek 的 OpenAI 兼容 chat/completions，地址/密钥/模型在
+ * Telegram 插件后台配置（group_ai_*）。未配置密钥时不调用，调用方回退静态回复。
  */
 class TelegramAiReply
 {
     /** AI 判定误触时要求模型输出的标记 */
     public const SKIP = 'SKIP';
+
+    /** DeepSeek OpenAI 兼容接口默认地址（不要加 /v1） */
+    public const DEFAULT_BASE_URL = 'https://api.deepseek.com';
+
+    /** DeepSeek 默认模型；旧名 deepseek-chat 已下线 */
+    public const DEFAULT_MODEL = 'deepseek-flash';
 
     public static function knowledgeBase(): string
     {
@@ -55,21 +61,26 @@ KB;
         if ($apiKey === '') {
             return null;
         }
-        $baseUrl = rtrim(trim((string) ($config['base_url'] ?? 'https://api.openai.com/v1')), '/');
-        $model = trim((string) ($config['model'] ?? 'gpt-4o-mini')) ?: 'gpt-4o-mini';
+        $baseUrl = rtrim(trim((string) ($config['base_url'] ?? self::DEFAULT_BASE_URL)), '/') ?: self::DEFAULT_BASE_URL;
+        $model = trim((string) ($config['model'] ?? self::DEFAULT_MODEL)) ?: self::DEFAULT_MODEL;
+        $payload = [
+            'model' => $model,
+            'temperature' => 0.2,
+            'max_tokens' => 300,
+            'messages' => [
+                ['role' => 'system', 'content' => self::systemPrompt($ruleKey)],
+                ['role' => 'user', 'content' => $text],
+            ],
+        ];
+        if (parse_url($baseUrl, PHP_URL_HOST) === 'api.deepseek.com') {
+            // DeepSeek 现行模型默认开启思考；群回复只要短答，关闭以免慢且吃 max_tokens。
+            $payload['thinking'] = ['type' => 'disabled'];
+        }
 
         try {
             $response = Http::timeout(20)
                 ->withToken($apiKey)
-                ->post($baseUrl . '/chat/completions', [
-                    'model' => $model,
-                    'temperature' => 0.2,
-                    'max_tokens' => 300,
-                    'messages' => [
-                        ['role' => 'system', 'content' => self::systemPrompt($ruleKey)],
-                        ['role' => 'user', 'content' => $text],
-                    ],
-                ]);
+                ->post($baseUrl . '/chat/completions', $payload);
             if (!$response->successful()) {
                 Log::warning('Telegram AI 回复接口失败', ['status' => $response->status()]);
                 return null;

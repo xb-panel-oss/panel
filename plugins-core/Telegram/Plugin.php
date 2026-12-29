@@ -677,8 +677,8 @@ class Plugin extends AbstractPlugin
     if ($this->getConfig('group_ai_enable', false)) {
       $ai = TelegramAiReply::reply($msg->text ?? '', $rule['key'], [
         'api_key' => $this->getConfig('group_ai_api_key', ''),
-        'base_url' => $this->getConfig('group_ai_base_url', 'https://api.openai.com/v1'),
-        'model' => $this->getConfig('group_ai_model', 'gpt-4o-mini'),
+        'base_url' => $this->getConfig('group_ai_base_url', TelegramAiReply::DEFAULT_BASE_URL),
+        'model' => $this->getConfig('group_ai_model', TelegramAiReply::DEFAULT_MODEL),
       ]);
       if ($ai === TelegramAiReply::SKIP) {
         return true; // AI 判定误触，不回复
