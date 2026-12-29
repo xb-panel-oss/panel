@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Plugin\AbstractPlugin;
 use App\Services\Plugin\HookManager;
 use App\Services\CityGuardService;
+use App\Services\TelegramAiReply;
 use App\Services\TelegramCouponService;
 use App\Services\TelegramGroupAdmin;
 use App\Services\TelegramGroupFun;
@@ -672,7 +673,23 @@ class Plugin extends AbstractPlugin
       return false;
     }
 
-    $this->telegramService->sendMessage($msg->chat_id, $rule['reply'], '', $msg->message_id);
+    $reply = $rule['reply'];
+    if ($this->getConfig('group_ai_enable', false)) {
+      $ai = TelegramAiReply::reply($msg->text ?? '', $rule['key'], [
+        'api_key' => $this->getConfig('group_ai_api_key', ''),
+        'base_url' => $this->getConfig('group_ai_base_url', 'https://api.openai.com/v1'),
+        'model' => $this->getConfig('group_ai_model', 'gpt-4o-mini'),
+      ]);
+      if ($ai === TelegramAiReply::SKIP) {
+        return true; // AI 判定误触，不回复
+      }
+      if (is_string($ai) && $ai !== '') {
+        $reply = $ai;
+      }
+      // AI 未配置/失败时回退静态回复
+    }
+
+    $this->telegramService->sendMessage($msg->chat_id, $reply, '', $msg->message_id);
     return true;
   }
 

@@ -53,6 +53,8 @@ class TelegramGroupGuardTest extends TestCase
         $this->assertSame('download', TelegramGroupGuard::matchKeywordRule('安卓客户端下载')['key']);
         $this->assertSame('download', TelegramGroupGuard::matchKeywordRule('有使用教程吗')['key']);
         $this->assertNull(TelegramGroupGuard::matchKeywordRule('今天天气不错'));
+        // 陈述句顺带提到下载/客户端不触发（截图误触案例）
+        $this->assertNull(TelegramGroupGuard::matchKeywordRule('有可能，我是在 github 下载的最新的 mac M 芯片的'));
     }
 
     public function test_price_keyword_not_triggered_by_casual_chat(): void
@@ -83,9 +85,9 @@ class TelegramGroupGuardTest extends TestCase
             TelegramGroupGuard::matchKeywordRule('安卓客户端下载')['reply'],
         ];
         foreach ($texts as $text) {
-            $this->assertStringContainsString('https://go.sp1128.top', $text);
-            $this->assertStringNotContainsString('：go.sp1128.top', $text);
-            $this->assertStringNotContainsString(' go.sp1128.top', $text);
+            $this->assertStringContainsString('https://starlink350.com', $text);
+            $this->assertStringNotContainsString('：starlink350.com', $text);
+            $this->assertStringNotContainsString(' starlink350.com', $text);
         }
     }
 

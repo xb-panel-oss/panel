@@ -13,7 +13,7 @@ class TelegramGroupGuard
     public const BOT_USERNAME = 'StarLinkShopBot';
     public const CHANNEL_URL = 'https://t.me/starLink2817';
     // 必须带 https://，裸域名在 Telegram 里会和前面中文粘成一个链接
-    public const STORE_URL = 'https://go.sp1128.top';
+    public const STORE_URL = 'https://starlink350.com';
 
     /** 防刷屏：窗口秒数 / 窗口内条数上限（达到即触发） */
     public const FLOOD_WINDOW_SECONDS = 10;
@@ -101,15 +101,15 @@ class TelegramGroupGuard
                 'keywords' => ['连不上', '卡顿', '很卡', '好卡', '太卡', '卡死', '超时', '掉线', '断流', '用不了', '打不开'],
                 'reply' => "🛠 先按这几步排查一下：\n"
                     . "1. 在客户端里刷新一次订阅\n"
-                    . "2. 换一个节点试试（晚高峰优先选精品线路）\n"
+                    . "2. 换一个节点试试（晚高峰精品优先选标注 HY2·晚高峰的节点）\n"
                     . "3. 换个网络试试（Wi-Fi / 流量互换）\n"
                     . "还不行的话，把您用的节点和报错截图发群里，@管理员 帮您看。",
             ],
             [
                 'key' => 'download',
-                'keywords' => ['教程', '下载', '客户端', '怎么用', '使用方法'],
+                'keywords' => ['教程', '怎么用', '使用方法', '客户端下载', '下载客户端', '用什么客户端', '装哪个客户端', '哪里下载', '在哪下载', '怎么下载', '如何下载'],
                 'reply' => "📥 客户端下载和使用教程都在商城 " . self::STORE_URL . "，"
-                    . "登录后按您的设备（iPhone / 安卓 / Windows / Mac）查看对应教程，几分钟就能配好。",
+                    . "登录后按您的设备（iPhone / 安卓 / Windows / Mac）查看对应教程，Mac 注意按 M 芯片/Intel 选版本。",
             ],
         ];
     }
@@ -138,7 +138,7 @@ class TelegramGroupGuard
     public static function priceText(): string
     {
         return "💰 星屿套餐（月付）\n"
-            . "• 精品线路 80G：¥28.88/月起（香港双入口三网优化中转，晚高峰更稳）\n"
+            . "• 精品线路 80G：¥28.88/月起（香港优化入口+晚高峰 HY2 节点）\n"
             . "• 普通线路 80G：¥18.88/月起\n"
             . "还有 150G / 300G 等更大流量和季付、年付可选，不限设备。\n"
             . "购买和续费都在商城：" . self::STORE_URL;
