@@ -15,7 +15,7 @@ private static array $cache = [];
 
 public static function lookup(?string $ip):?string
 {
-if (!$ip || filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false) {
+if (!$ip || filter_var($ip, FILTER_VALIDATE_IP) === false) {
 return null;
 }
 if (array_key_exists($ip, self::$cache)) {
@@ -24,7 +24,7 @@ return self::$cache[$ip];
 if (count(self::$cache) > 2000) {
 self::$cache = [];
 }
-$region = self::lookupOnline($ip)?? self::lookupOffline($ip);
+$region = self::lookupOnline($ip)?? (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false ? self::lookupOffline($ip) : null);
 return self::$cache[$ip] = $region;
 }
 
