@@ -2541,7 +2541,6 @@ button.user-tag { cursor: pointer; font-family: inherit; }
 }
 
 /* ---------- 流量加油包 ---------- */
-.tp-threshold { display: block; max-width: 180px; }
 .tp-list { margin-top: 16px; }
 .tp-plans { display: flex; flex-wrap: wrap; gap: 4px; }
 .tp-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }

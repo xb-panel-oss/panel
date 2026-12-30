@@ -10,12 +10,12 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * 流量加油包：卖给本期流量快用完或已用完的用户，付款后立即加流量。
+ * 流量加油包：有效套餐的用户随时可以买，付款后立即加流量；预计不够用时由 TrafficForecastService 提醒。
  *
  * 规则：
  * - 先用套餐流量，再用加油包；没用完的加油包在流量重置后保留，用完为止。
  * - 套餐到期后加油包跟着停用，续费或换套餐后继续能用。
- * - 已用流量达到后台设置的比例才能买；体验套餐不能买；不能用优惠码。
+ * - 体验套餐不能买；不能用优惠码。
  *
  * v2_user.transfer_enable 一直是「套餐流量 + 其它赠送 + 加油包余量」，节点和订阅按它判断，不用改；
  * v2_user.pack_traffic 记其中有多少属于加油包，已用流量清零时用 settle() 扣掉本期实际用掉的部分。
@@ -23,16 +23,13 @@ use Illuminate\Support\Facades\Cache;
 class TrafficPackService
 {
     public const SETTING_ENABLE = 'traffic_pack_enable';
-    public const SETTING_THRESHOLD = 'traffic_pack_threshold';
-    public const DEFAULT_THRESHOLD = 80;
     public const GB = 1073741824;
 
-    /** @return array{enable:bool,threshold:int} */
+    /** @return array{enable:bool} */
     public static function settings(): array
     {
         return [
             'enable' => (bool) (int) admin_setting(self::SETTING_ENABLE, 0),
-            'threshold' => max(0, min(100, (int) admin_setting(self::SETTING_THRESHOLD, self::DEFAULT_THRESHOLD))),
         ];
     }
 
@@ -50,8 +47,7 @@ class TrafficPackService
     /** 不能买的原因；能买返回 null */
     public static function blockReason(User $user): ?string
     {
-        $s = self::settings();
-        if (!$s['enable']) {
+        if (!self::settings()['enable']) {
             return '流量加油包暂未开放';
         }
         if (!$user->plan_id || !app(UserService::class)->isAvailable($user)) {
@@ -59,10 +55,6 @@ class TrafficPackService
         }
         if (PlanService::isTrialPlan((int) $user->plan_id)) {
             return '体验套餐不能购买加油包，请直接升级正式套餐';
-        }
-        // 整数比较，不受取整影响：刚好到比例就能买
-        if (self::usedBytes($user) * 100 < (int) $user->transfer_enable * $s['threshold']) {
-            return "已用流量达到 {$s['threshold']}% 后才能购买加油包";
         }
         return null;
     }

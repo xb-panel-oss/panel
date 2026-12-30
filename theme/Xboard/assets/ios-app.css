@@ -3301,3 +3301,17 @@ html.dark .sl-tgp-text code, html.dark .sl-tgp-btn.is-ghost, html.dark .sl-tgp-n
 .sl-tp-empty { padding: 26px 12px; text-align: center; font-size: 13.5px; color: var(--ios-muted); }
 .sl-tp-pending { display: grid; gap: 6px; justify-items: start; margin-top: 14px; font-size: 12.5px; border: 1px solid var(--ios-orange); }
 .sl-tp-pending b { font-size: 13.5px; color: var(--ios-orange); }
+/* 用量预估：提醒条第二行、选包弹窗里的预估和推荐标记、流量明细页的常驻入口 */
+.sl-sub-alert-text > b { display: block; font-weight: 650; }
+.sl-sub-alert-text > small { display: block; margin-top: 2px; font-size: 12px; color: var(--ios-muted); }
+.sl-tp-forecast { display: flex; align-items: flex-start; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 0.5px solid var(--ios-separator); font-size: 12.5px; line-height: 1.5; }
+.sl-tp-forecast svg { flex: none; width: 15px; height: 15px; margin-top: 2px; stroke-width: 2.2; color: var(--ios-green); }
+.sl-tp-forecast.is-short svg { color: var(--ios-orange); }
+.sl-tp-tag { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--ios-orange-soft); color: var(--ios-orange); font-size: 11px; font-style: normal; font-weight: 700; }
+.sl-tp-upgrade { display: flex; align-items: center; gap: 10px; margin: 12px 0; font-size: 12.5px; line-height: 1.5; color: var(--ios-muted); }
+.sl-tp-upgrade span { flex: 1; min-width: 0; }
+.sl-tp-upgrade button { flex: none; }
+.sl-tp-entry { display: flex; align-items: center; gap: 12px; }
+.sl-tp-usage.is-ok .sl-tp-bar i { background: var(--ios-accent); }
+/* 订阅卡四个按钮：手机上两行两列，免得最后一个单独掉一行 */
+@media (max-width: 480px) { .sl-wallet-btns.is-four > .ios-btn { flex: 1 1 calc(50% - 4px); } }

@@ -21,7 +21,7 @@ use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 /**
- * 流量加油包：购买资格、付款到账、流量重置时按实际用量结算、续费和换套餐后保留。
+ * 流量加油包：购买资格、付款到账、流量重置时按实际用量结算、续费和换套餐后保留。用量预估见 TrafficForecastTest。
  */
 class TrafficPackTest extends TestCase
 {
@@ -38,7 +38,6 @@ class TrafficPackTest extends TestCase
         Cache::flush();
         admin_setting([
             TrafficPackService::SETTING_ENABLE => 1,
-            TrafficPackService::SETTING_THRESHOLD => 80,
             InviteRewardService::SETTING_TRIAL_PLAN_ID => 0,
             'change_order_event_id' => 0,
         ]);
@@ -92,9 +91,10 @@ class TrafficPackTest extends TestCase
 
     public function test_only_eligible_users_can_buy(): void
     {
-        $this->assertBlocked($this->makeUser(79.9), '80%');
         $this->assertBlocked($this->makeUser(100, ['expired_at' => time() - 10]), '没有有效套餐');
-        $this->assertNull(TrafficPackService::blockReason($this->makeUser(80)));
+        // 随时能买，和已用多少无关
+        $this->assertNull(TrafficPackService::blockReason($this->makeUser(0)));
+        $this->assertNull(TrafficPackService::blockReason($this->makeUser(100)));
 
         admin_setting([InviteRewardService::SETTING_TRIAL_PLAN_ID => $this->plan->id]);
         $this->assertBlocked($this->makeUser(100), '体验套餐');
@@ -210,7 +210,8 @@ class TrafficPackTest extends TestCase
         Sanctum::actingAs($user);
         $this->getJson('/api/v1/user/traffic-pack/fetch')->assertOk()
             ->assertJsonPath('data.can_buy', true)->assertJsonPath('data.packs.0.price', 1188);
-        $this->getJson('/api/v1/user/getSubscribe')->assertOk()->assertJsonPath('data.traffic_pack.can_buy', true);
+        $this->getJson('/api/v1/user/getSubscribe')->assertOk()->assertJsonPath('data.traffic_pack.can_buy', true)
+            ->assertJsonPath('data.traffic_forecast.level', 'unknown');
         $no = $this->postJson('/api/v1/user/traffic-pack/save', ['pack_id' => $this->pack->id])->assertOk()->json('data');
         $this->getJson('/api/v1/user/order/detail?trade_no=' . $no)->assertOk()
             ->assertJsonPath('data.period', 'traffic_pack')->assertJsonPath('data.pack_gb', 30);
@@ -220,8 +221,8 @@ class TrafficPackTest extends TestCase
         $base = '/api/v2/' . admin_setting('secure_path', hash('crc32b', config('app.key'))) . '/traffic-pack';
         $this->postJson("$base/save", ['name' => '小包', 'traffic_gb' => 10, 'price' => 488, 'plan_ids' => [$this->plan->id], 'show' => true])->assertOk();
         $this->postJson("$base/save", ['name' => '坏包', 'traffic_gb' => 0, 'price' => 0, 'plan_ids' => [], 'show' => true])->assertStatus(422);
-        $this->postJson("$base/config/save", ['enable' => true, 'threshold' => 50])->assertOk()->assertJsonPath('data.threshold', 50);
-        $this->getJson("$base/fetch")->assertOk()->assertJsonCount(2, 'data.packs')->assertJsonPath('data.settings.threshold', 50);
+        $this->postJson("$base/config/save", ['enable' => true])->assertOk()->assertJsonPath('data.enable', true);
+        $this->getJson("$base/fetch")->assertOk()->assertJsonCount(2, 'data.packs')->assertJsonPath('data.settings.enable', true);
         $this->postJson("$base/drop", ['id' => $this->pack->id])->assertOk();
         $this->assertSame(1, TrafficPack::count());
     }

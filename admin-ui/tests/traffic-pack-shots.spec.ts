@@ -7,7 +7,7 @@ test.skip(!DIR, '只在生成截图时运行');
 const plan = (id: number, name: string, gb: number, monthly: number, premium = false) => ({ id, name, transfer_enable: gb, monthly, show: true, tags: premium ? ['精品线路'] : [] });
 const pack = (id: number, name: string, traffic_gb: number, price: number, plan_ids: number[], sold: number) => ({ id, name, traffic_gb, price, plan_ids, show: true, sort: id, sold });
 const payload = {
-  settings: { enable: true, threshold: 80 },
+  settings: { enable: true },
   plans: [plan(1, '普通 80G', 80, 1888), plan(2, '普通 150G', 150, 2999), plan(3, '普通 300G', 300, 4900), plan(4, '精品 80G', 80, 2888, true), plan(5, '精品 150G', 150, 3999, true), plan(6, '精品 300G', 300, 5900, true)],
   packs: [
     pack(1, '普通 · 应急小包', 10, 488, [1, 2, 3], 4), pack(2, '普通 · 标准包', 30, 1188, [1, 2, 3], 7), pack(3, '普通 · 大流量包', 80, 2488, [1, 2, 3], 1),

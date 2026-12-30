@@ -10,7 +10,7 @@ import { DataTable, type Column } from '../../components/DataTable';
 interface Pack { id: number; name: string; traffic_gb: number; price: number; plan_ids: number[]; show: boolean; sort: number; sold: number }
 interface PlanLite { id: number; name: string; transfer_enable: number; monthly: number | null; show: boolean; tags: string[] }
 interface Agg { count: number; gb: number; amount: number; users: number }
-interface Settings { enable: boolean; threshold: number }
+interface Settings { enable: boolean }
 interface Payload { settings: Settings; packs: Pack[]; plans: PlanLite[]; stats: { month: Agg; total: Agg } }
 
 const PREMIUM_TAG = '精品线路';
@@ -28,16 +28,13 @@ function priciestPlan(plans: PlanLite[], ids: number[]): { name: string; unit: n
 function RulesCard({ settings, hasPacks, onSaved }: { settings: Settings; hasPacks: boolean; onSaved: () => void }) {
   const fb = useFeedback();
   const [enable, setEnable] = useState(settings.enable);
-  const [threshold, setThreshold] = useState(String(settings.threshold));
   const [saving, setSaving] = useState(false);
-  useEffect(() => { setEnable(settings.enable); setThreshold(String(settings.threshold)); }, [settings.enable, settings.threshold]);
-  const value = Number(threshold);
-  const valid = threshold !== '' && Number.isInteger(value) && value >= 0 && value <= 100;
-  const dirty = enable !== settings.enable || value !== settings.threshold;
+  useEffect(() => { setEnable(settings.enable); }, [settings.enable]);
+  const dirty = enable !== settings.enable;
   const save = async () => {
     setSaving(true);
     try {
-      await api.post('/traffic-pack/config/save', { enable, threshold: value });
+      await api.post('/traffic-pack/config/save', { enable });
       fb.success('购买规则已保存');
       onSaved();
     } catch (e) {
@@ -48,9 +45,11 @@ function RulesCard({ settings, hasPacks, onSaved }: { settings: Settings; hasPac
   };
   return (
     <Card title="购买规则" extra={<Switch checked={enable} onChange={setEnable} label={enable ? '已开放' : '未开放'} />}>
-      <Field label="已用流量达到多少才能买" hint="没到这个比例的用户看不到购买入口；填 0 表示随时能买">
-        <span className="tp-threshold"><Input type="number" min={0} max={100} suffix="%" value={threshold} onChange={(e) => setThreshold(e.target.value)} aria-label="购买门槛百分比" /></span>
-      </Field>
+      <div className="ck-note">
+        <b>随时能买，不够用时提醒</b><br />
+        有可买加油包的用户，首页和流量明细页一直显示购买入口。系统按最近 14 天的用量（越近的天越重要，偶尔一天特别多不算）估算流量能不能撑到重置或到期，
+        撑不到就在首页提醒预计哪天用完，并推荐够用的最小加油包；用量不够 3 天的新用户先不判断。
+      </div>
       <div className="ck-note">
         付款后立即加到账号上。先扣套餐流量，再扣加油包；没用完的在流量重置后保留，用完为止。套餐到期后停用，续费后恢复。
         体验套餐不能买，也不能用优惠码。
@@ -58,7 +57,7 @@ function RulesCard({ settings, hasPacks, onSaved }: { settings: Settings; hasPac
       <div className="ck-save">
         {enable && !hasPacks && <span className="muted small">还没有上架的加油包，用户看不到入口</span>}
         {dirty && <span className="muted small">有未保存的修改</span>}
-        <Button icon={<Save size={15} />} loading={saving} disabled={!dirty || !valid} onClick={save}>保存规则</Button>
+        <Button icon={<Save size={15} />} loading={saving} disabled={!dirty} onClick={save}>保存规则</Button>
       </div>
     </Card>
   );
@@ -174,7 +173,7 @@ export default function TrafficPacksPage() {
 
   return (
     <>
-      <PageHeader title="流量加油包" description="卖给本期流量快用完或已用完的用户，按 GB 购买，不改套餐和到期时间。"
+      <PageHeader title="流量加油包" description="用户随时可以按 GB 加流量，不改套餐和到期时间；预计不够用时会提醒。"
         actions={<Button icon={<Plus size={15} />} onClick={() => setEditing('new')}>添加加油包</Button>} />
       <div className="kpi-strip kpi-strip-4">
         <div className="kpi-mini"><span><CalendarDays size={14} />近 30 天销售额</span><b>{formatCents(month.amount)}</b><small className="kpi-mini-sub">含余额支付</small></div>

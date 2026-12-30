@@ -2338,7 +2338,7 @@
     return plan || '订阅订单';
   }
 
-  // 流量加油包：流量快用完或已用完时按 GB 买。下单后走和套餐一样的订单支付弹窗
+  // 流量加油包：有效套餐随时可按 GB 买。下单后走和套餐一样的订单支付弹窗
   function openTrafficPackSheet() {
     var data = null;
     var picked = null;
@@ -2358,12 +2358,19 @@
       var body = root.querySelector('.ios-sheet-body');
       var sheet = root.querySelector('.ios-sheet');
       var foot = sheet.querySelector('.ios-sheet-foot');
+      var f = trafficForecast();
+      var lacking = !!f && (f.level === 'short' || f.level === 'out');
+      var suggest = lacking ? Number(f.pack_id) : 0;
       var usage =
-        '<div class="sl-tp-usage' + (pct >= 100 ? ' is-out' : '') + '">' +
+        '<div class="sl-tp-usage' + (pct >= 100 ? ' is-out' : lacking || pct >= 80 ? '' : ' is-ok') + '">' +
           '<div class="sl-tp-usage-row"><span>本期剩余流量</span><b class="sl-tabular">' + gb(Math.max(0, total - used)) + '</b></div>' +
           '<div class="sl-tp-bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
           '<div class="sl-tp-usage-sub sl-tabular"><span>已用 ' + gb(used) + ' / ' + gb(total) + '</span>' +
             (Number(data.remaining) > 0 ? '<span>其中加油包剩 ' + gb(data.remaining) + '</span>' : '') + '</div>' +
+          (f && f.daily ? '<div class="sl-tp-forecast' + (lacking ? ' is-short' : '') + '">' + (lacking ? ICONS.alert : ICONS.check) + '<span>' +
+            (f.level === 'short' ? esc(forecastShortText(f)) + (Number(f.shortfall) > 0 ? '，还差约 ' + Math.ceil(f.shortfall / 1073741824) + ' GB' : '')
+              : f.level === 'out' ? (Number(f.shortfall) > 0 ? '按近期用量，用到' + (f.end_type === 'expire' ? '套餐到期' : '流量重置') + '大约还需要 ' + Math.ceil(f.shortfall / 1073741824) + ' GB' : '本期流量已用尽')
+              : f.end_at ? '按近期用量，本期流量够用，可以先不买' : '按近期用量，约 ' + forecastDay(f.run_out_at) + '用完') + '</span></div>' : '') +
         '</div>';
       if (!data.can_buy || !data.packs.length) {
         body.innerHTML = usage + '<div class="sl-tp-empty">' + esc(data.reason || '当前套餐暂时没有可买的加油包') + '</div>';
@@ -2372,11 +2379,12 @@
       }
       var p = pack();
       body.innerHTML = usage +
+        (lacking && f.over_packs ? '<div class="sl-tp-upgrade"><span>按近期用量，最大的加油包也不够用到' + (f.end_type === 'expire' ? '套餐到期' : '流量重置') + '，升级套餐可能更划算</span><button type="button" class="ios-btn ios-btn-tinted ios-btn-sm" id="sl-tp-upgrade">看套餐</button></div>' : '') +
         '<div class="sl-tp-list" role="radiogroup" aria-label="选择加油包">' + data.packs.map(function (x) {
           var on = x.id === picked;
           return '<button type="button" role="radio" aria-checked="' + on + '" class="sl-tp-item' + (on ? ' is-on' : '') + '" data-tp="' + x.id + '">' +
             '<span class="sl-tp-gb sl-tabular">' + esc(x.traffic_gb) + '<small>GB</small></span>' +
-            '<span class="sl-tp-info"><b>' + esc(x.name) + '</b><small class="sl-tabular">约 ' + money2(Math.round(x.price / x.traffic_gb)) + ' / GB</small></span>' +
+            '<span class="sl-tp-info"><b>' + esc(x.name) + (x.id === suggest ? '<em class="sl-tp-tag">推荐</em>' : '') + '</b><small class="sl-tabular">约 ' + money2(Math.round(x.price / x.traffic_gb)) + ' / GB</small></span>' +
             '<span class="sl-tp-price sl-tabular">' + (Number(x.original_price) > Number(x.price) ? '<del>' + money2(x.original_price) + '</del>' : '') + money2(x.price) + '</span>' +
           '</button>';
         }).join('') + '</div>' +
@@ -2409,6 +2417,8 @@
           if (cur) cur.focus({ preventScroll: true });
         });
       });
+      var up = body.querySelector('#sl-tp-upgrade');
+      if (up) up.addEventListener('click', function () { navigate('plan'); });
       var pend = body.querySelector('#sl-tp-pending');
       if (pend) pend.addEventListener('click', function () { openOrderDetailSheet(pending.trade_no); });
       var submit = foot.querySelector('#sl-order-submit');
@@ -2444,7 +2454,9 @@
       state.sub = res[1].data;
       data = res[0].data || {};
       data.packs = Array.isArray(data.packs) ? data.packs : [];
-      picked = data.packs.length ? data.packs[0].id : null;
+      var f = trafficForecast();
+      var best = f && data.packs.find(function (p) { return p.id === Number(f.pack_id); });
+      picked = best ? best.id : data.packs.length ? data.packs[0].id : null;
       paint();
     }).catch(function (e) {
       toast(e.message, true);
@@ -3515,62 +3527,47 @@
   /* -------------------- 流量柱状图（单序列，强调色） -------------------- */
   function dayKey(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 
-  // 流量用完预测：按最近几天（最多 7 个整天，不含今天，乘节点倍率，和订阅扣量口径一致）的日均用量估算剩余流量还能用几天
+  // 流量预估（后端按最近两周用量算，见 TrafficForecastService）：level 为 short 表示撑不到流量重置或到期
   function trafficForecast() {
-    var s = state.sub || {};
-    if (planState() !== 'ok') return null;
-    var total = Number(s.transfer_enable) || 0;
-    var used = (Number(s.u) || 0) + (Number(s.d) || 0);
-    if (total <= 0 || used >= total) return null;
-    var today = new Date(); today.setHours(0, 0, 0, 0);
-    var from = new Date(today.getTime() - 7 * 86400000);
-    var byDay = {};
-    (state.trafficLogs || []).forEach(function (l) {
-      var ts = Number(l.record_at); if (!ts) return;
-      var d = new Date(ts > 1e12 ? ts : ts * 1000);
-      if (d < from || d >= today) return;
-      var k = dayKey(d);
-      byDay[k] = (byDay[k] || 0) + ((Number(l.u) || 0) + (Number(l.d) || 0)) * (Number(l.server_rate) || 1);
-    });
-    var keys = Object.keys(byDay);
-    // 统计从有记录的第一天到昨天（中间没用流量的天也算进去），至少 3 天才估算
-    if (!keys.length) return null;
-    var first = keys.map(function (k) { return new Date(k.replace(/-/g, '/')).getTime(); }).reduce(function (a, b) { return Math.min(a, b); });
-    var span = Math.round((today.getTime() - first) / 86400000);
-    if (span < 3) return null;
-    var sum = keys.reduce(function (a, k) { return a + byDay[k]; }, 0);
-    var avg = sum / span;
-    if (avg <= 0) return null;
-    var days = Math.floor((total - used) / avg);
-    // 本期还剩几天：流量重置和到期取先到的
-    var ends = [];
-    if (s.reset_day != null && s.reset_day !== '') ends.push({ days: Number(s.reset_day), word: '流量重置' });
-    if (s.expired_at) ends.push({ days: Math.ceil((Number(s.expired_at) * 1000 - Date.now()) / 86400000), word: '到期' });
-    ends.sort(function (a, b) { return a.days - b.days; });
-    var end = ends[0] || null;
-    return { avg: avg, days: days, end: end, short: !!end && days < end.days };
+    var f = (state.sub || {}).traffic_forecast;
+    return planState() === 'ok' && f && f.level ? f : null;
   }
 
-  // 流量快用完或已用完、且当前套餐有加油包可买（后端按后台设置的比例判断）
+  // 当前套餐有加油包可买：随时能买，入口一直显示
   function canBuyPack(s) { return !!(s && s.traffic_pack && s.traffic_pack.can_buy); }
+
+  // 预计用完的日子：今天 / 明天 / 1 月 5 日
+  function forecastDay(ts) {
+    var d = new Date(Number(ts) * 1000);
+    var day = new Date(d.getTime()); day.setHours(0, 0, 0, 0);
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    var diff = Math.round((day.getTime() - today.getTime()) / 86400000);
+    return diff <= 0 ? '今天' : diff === 1 ? '明天' : (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日';
+  }
+
+  // 「流量预计 1 月 5 日用完，比流量重置早 8 天」
+  function forecastShortText(f) {
+    var early = f.end_at ? Math.max(1, Math.round((Number(f.end_at) - Number(f.run_out_at)) / 86400)) : 0;
+    return '流量预计' + (/^\d/.test(forecastDay(f.run_out_at)) ? ' ' : '') + forecastDay(f.run_out_at) + '用完' + (early ? '，比' + (f.end_type === 'expire' ? '套餐到期' : '流量重置') + '早 ' + early + ' 天' : '');
+  }
 
   function trafficForecastHtml() {
     var f = trafficForecast();
-    if (!f) return '';
+    if (!f || !f.daily || f.level === 'out') return '';
     var s = state.sub || {};
-    var avgText = gb(f.avg).replace(/\.0+ /, ' ');
-    if (!f.short) {
-      return '<div class="sl-forecast">' + ICONS.check + '<span>按近期日均 ' + esc(avgText) + '，本期流量够用' + (f.end ? '' : '，约 ' + f.days + ' 天后用完') + '</span></div>';
+    var avgText = '按近期日均 ' + esc(gb(f.daily).replace(/\.0+ /, ' '));
+    if (f.level !== 'short') {
+      return '<div class="sl-forecast">' + ICONS.check + '<span>' + avgText + '，' + (f.end_at ? '本期流量够用' : '约 ' + forecastDay(f.run_out_at) + '用完') + '</span></div>';
+    }
+    // 有加油包时上方提醒条已经带了购买按钮，这里只补充差多少
+    if (canBuyPack(s)) {
+      return '<div class="sl-forecast is-short">' + ICONS.alert + '<span>' + avgText + (Number(f.shortfall) > 0 ? '，本期还差约 <b>' + Math.ceil(f.shortfall / 1073741824) + ' GB</b>' : '，流量快不够用了') + '</span></div>';
     }
     var hasReset = !!(s.plan && s.plan.reset_price != null && s.plan.reset_price !== '');
-    var canRenew = subCanRenew(s);
-    var btn = canBuyPack(s)
-      ? '<button type="button" class="sl-forecast-btn" data-traffic-pack>买加油包</button>'
-      : hasReset
+    var btn = hasReset
       ? '<button type="button" class="sl-forecast-btn" data-nav="plan" data-param="' + esc(s.plan_id) + '" data-checkout-period="reset_price">买重置包</button>'
-      : '<button type="button" class="sl-forecast-btn" data-nav="plan">' + (canRenew ? '升级套餐' : '看看套餐') + '</button>';
-    return '<div class="sl-forecast is-short">' + ICONS.alert +
-      '<span>按近期日均 ' + esc(avgText) + '，约 <b>' + (f.days <= 0 ? '1 天内' : f.days + ' 天后') + '</b>用完，比' + esc(f.end.word) + '早 ' + (f.end.days - Math.max(0, f.days)) + ' 天</span>' + btn + '</div>';
+      : '<button type="button" class="sl-forecast-btn" data-nav="plan">' + (subCanRenew(s) ? '升级套餐' : '看看套餐') + '</button>';
+    return '<div class="sl-forecast is-short">' + ICONS.alert + '<span>' + avgText + '，' + forecastShortText(f) + '</span>' + btn + '</div>';
   }
 
   // 把流量记录按天汇总（同一天可能有多条不同倍率的记录），返回 [{ key, date, u, d, total }]。
@@ -3656,7 +3653,9 @@
       ? '<button type="button" class="ios-btn ios-btn-sm" style="background:#fff;color:var(--ios-accent)" data-nav="plan" data-param="' + esc(s.plan_id) + '">' + (subStatus === 'expired' ? '立即续费' : '续费订阅') + '</button>'
       : '<button type="button" class="ios-btn ios-btn-sm" style="background:#fff;color:var(--ios-accent)" data-nav="plan">' + (subStatus === 'expired' ? '重新选购' : '升级套餐') + '</button>';
 
-    // 预警条：已过期 / 流量用尽 / 7 天内到期 / 流量用到 90% 时显示在订阅卡上方
+    // 预警条：已过期 / 流量用尽 / 7 天内到期 / 预计撑不到重置 / 流量用到 90% 时显示在订阅卡上方
+    var fc = trafficForecast();
+    var packShort = hasPack && !!fc && fc.level === 'short';
     var alertHtml = '';
     var alertText = '';
     var alertBtn = '';
@@ -3669,7 +3668,7 @@
     } else if (subStatus === 'ok' && daysLeft != null && daysLeft <= 7) {
       alertText = '订阅将在 ' + (daysLeft <= 1 ? '1 天内' : daysLeft + ' 天后') + '到期，续费后时长顺延，不影响使用';
       alertBtn = canRenew ? '去续费' : '升级套餐';
-    } else if (subStatus === 'ok' && (pct >= 90 || (hasPack && pct >= 80))) {
+    } else if (subStatus === 'ok' && pct >= 90 && !packShort) {
       alertText = '本期流量已用 ' + Math.floor(pct) + '%，仅剩 ' + gb(remain);
       alertBtn = hasPack ? '买加油包' : hasReset ? '购买重置包' : '';
     }
@@ -3680,6 +3679,16 @@
           '<span class="sl-sub-alert-text">' + esc(alertText) + '</span>' +
           (alertBtn === '买加油包' ? '<button type="button" class="ios-btn ios-btn-sm sl-sub-alert-btn" data-traffic-pack>买加油包</button>' :
             alertBtn ? '<button type="button" class="ios-btn ios-btn-sm sl-sub-alert-btn" data-nav="plan"' + ((canRenew || hasReset) ? ' data-param="' + esc(s.plan_id) + '"' : '') + (alertBtn === '购买重置包' ? ' data-checkout-period="reset_price"' : '') + '>' + esc(alertBtn) + '</button>' : '') +
+        '</div>';
+    }
+
+    // 预计撑不到流量重置或到期：提醒条一直在，直到加了流量或用量降下来；可以和「快到期」同时出现
+    if (packShort && subStatus === 'ok') {
+      alertHtml +=
+        '<div class="sl-sub-alert is-warn" role="status" id="sl-pack-remind">' +
+          '<span class="sl-sub-alert-icon" aria-hidden="true">' + ICONS.alert + '</span>' +
+          '<span class="sl-sub-alert-text"><b>' + esc(forecastShortText(fc)) + '</b>' + (fc.pack_gb ? '<small>按近期用量估算，建议加 ' + esc(fc.pack_gb) + ' GB</small>' : '') + '</span>' +
+          '<button type="button" class="ios-btn ios-btn-sm sl-sub-alert-btn" data-traffic-pack>买加油包</button>' +
         '</div>';
     }
 
@@ -3772,7 +3781,7 @@
                 '</div>' +
                 (packLeft > 0 ? '<div class="sl-tabular" style="font-size:12px;opacity:.9;margin-top:4px">含加油包剩余 ' + gb(packLeft) + '，用完为止</div>' : '') : '') +
               trafficForecastHtml() +
-              '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:16px">' +
+              '<div class="sl-wallet-btns' + (hasPack && subStatus !== 'expired' ? ' is-four' : '') + '" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:16px">' +
                 (subStatus === 'none'
                   ? '<button type="button" class="ios-btn ios-btn-sm" style="background:#fff;color:var(--ios-accent)" data-nav="plan">选购套餐</button>'
                   : renewBtn +
@@ -5143,13 +5152,24 @@
           '<h2 class="sl-view-title" style="margin:0;font-size:22px;font-weight:700">本月流量明细</h2>' +
           '<button type="button" data-action="go-back" class="ios-btn ios-btn-gray ios-btn-sm">返回</button>' +
         '</div>' +
+        (canBuyPack(state.sub) ? (function () {
+          var s = state.sub;
+          var left = Math.max(0, (Number(s.transfer_enable) || 0) - (Number(s.u) || 0) - (Number(s.d) || 0));
+          var f = trafficForecast();
+          return '<div class="ios-card ios-card-pad sl-tp-entry">' +
+            '<div style="flex:1;min-width:0"><div class="sl-muted" style="font-size:12.5px">本期剩余流量</div>' +
+              '<strong class="sl-tabular" style="font-size:20px">' + gb(left) + '</strong>' +
+              '<div class="sl-muted" style="font-size:12px;margin-top:2px">' + (f && f.level === 'short' ? esc(forecastShortText(f)) : f && f.level === 'ok' && f.end_at ? '按近期用量，本期够用' : '不够用可以随时加') + '</div></div>' +
+            '<button type="button" class="ios-btn ios-btn-primary ios-btn-sm" data-traffic-pack>买加油包</button>' +
+          '</div>';
+        })() : '') +
         (list.length ? (function () {
           var month = trafficByDay(list);
           var sum = month.reduce(function (a, r) { return a + r.total; }, 0);
           return '<div class="ios-card ios-card-pad">' +
             '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><strong style="font-size:15px">本月每日流量</strong><span class="sl-muted sl-tabular" style="font-size:12.5px">合计 ' + gb(sum) + '</span></div>' +
             '<div style="margin-top:14px">' + trafficBarsHtml(month, 120, month.length > 10 ? 5 : 0) + '</div>' +
-            '<div class="sl-faint" style="font-size:11.5px;margin-top:8px">按节点实际上下行统计（未乘倍率）；悬停或点按柱子查看当天数值</div>' +
+            '<div class="sl-faint" style="font-size:11.5px;margin-top:8px">已按节点倍率计算；悬停或点按柱子查看当天数值</div>' +
           '</div>';
         })() : '') +
         '<div class="ios-group">' +

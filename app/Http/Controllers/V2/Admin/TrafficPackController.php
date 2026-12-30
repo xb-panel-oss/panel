@@ -10,7 +10,7 @@ use App\Services\TrafficPackService;
 use Illuminate\Http\Request;
 
 /**
- * 流量加油包：商品、开关和购买门槛。金额单位是分。
+ * 流量加油包：商品和开关。金额单位是分。
  */
 class TrafficPackController extends Controller
 {
@@ -48,11 +48,9 @@ class TrafficPackController extends Controller
     {
         $data = $request->validate([
             'enable' => 'required|boolean',
-            'threshold' => 'required|integer|min:0|max:100',
         ]);
         admin_setting([
             TrafficPackService::SETTING_ENABLE => $data['enable'] ? 1 : 0,
-            TrafficPackService::SETTING_THRESHOLD => (int) $data['threshold'],
         ]);
         return $this->success(TrafficPackService::settings());
     }
