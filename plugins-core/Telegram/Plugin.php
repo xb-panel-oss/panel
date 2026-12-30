@@ -10,6 +10,7 @@ use App\Services\Plugin\AbstractPlugin;
 use App\Services\Plugin\HookManager;
 use App\Services\CityGuardService;
 use App\Services\TelegramAiReply;
+use App\Services\TelegramApiClaimService;
 use App\Services\TelegramCouponService;
 use App\Services\TelegramGroupAdmin;
 use App\Services\TelegramGroupFun;
@@ -420,6 +421,11 @@ class Plugin extends AbstractPlugin
 
     if (isset($this->commands['commands'][$msg->command])) {
       call_user_func($this->commands['commands'][$msg->command], $msg);
+      return true;
+    }
+
+    // 私聊发「领取API」领内测 API Key（群里发只引导私聊，Key 不进群）
+    if ($this->handleApiClaim($msg)) {
       return true;
     }
 
@@ -872,6 +878,82 @@ class Plugin extends AbstractPlugin
       return true;
     }
     $reply($promo->claimMessage($result['claim'], $result['created']), 'markdown');
+    return true;
+  }
+
+  protected function apiClaim(): TelegramApiClaimService
+  {
+    $config = [];
+    foreach (array_keys(TelegramApiClaimService::DEFAULTS) as $key) {
+      $config[$key] = $this->getConfig($key);
+    }
+    return new TelegramApiClaimService($config);
+  }
+
+  /**
+   * 领内测 API Key：已验证的群成员私聊发「领取API」，一人一份，
+   * Key + API 地址 + CC Switch 教程只私聊发；群里发只引导私聊。
+   * 返回 false 表示不是领取消息，继续走后面的处理。
+   */
+  public function handleApiClaim(object $msg): bool
+  {
+    $claim = $this->apiClaim();
+    if (!$claim->enabled() || !$claim->matchesKeyword((string) ($msg->text ?? ''))) {
+      return false;
+    }
+    $telegramId = (int) ($msg->from_id ?? $msg->chat_id);
+    if ($telegramId <= 0 || ($msg->from_is_bot ?? false)) {
+      return false;
+    }
+    $isPrivate = (bool) ($msg->is_private ?? true);
+    $reply = function (string $text) use ($msg, $isPrivate) {
+      $replyTo = $isPrivate ? null : ((int) ($msg->message_id ?? 0) ?: null);
+      $this->telegramService->sendMessage((int) $msg->chat_id, $text, '', $replyTo);
+    };
+
+    if (!$isPrivate) {
+      // 只在指定群里引导，别的群不接话；Key 绝不发到群里
+      $groupId = $claim->groupId();
+      if ($groupId !== null && (int) $msg->chat_id !== $groupId) {
+        return false;
+      }
+      $reply('🔑 内测 API 请私聊 @' . TelegramGroupGuard::BOT_USERNAME . ' 发送「' . $claim->keyword() . '」领取，Key 只私聊发，不要在群里发。');
+      return true;
+    }
+
+    // 冷却：同一人 20 秒内重复发只处理第一条
+    if (!Cache::add("tg_api_claim_cd:{$telegramId}", 1, TelegramApiClaimService::COOLDOWN_SECONDS)) {
+      return true;
+    }
+
+    $groupId = $claim->groupId();
+    if ($groupId === null) {
+      $reply('⚠️ 内测 API 领取暂未开放，请等群公告。');
+      return true;
+    }
+    $inGroup = $this->isChatMember($groupId, $telegramId);
+    if ($inGroup === null) {
+      $reply('⚠️ 暂时无法确认你是否已加入群组，请稍后再试；一直不行请联系管理员。');
+      return true;
+    }
+    if (!$inGroup) {
+      $reply('💬 内测 API 只发给群成员：先加入我们的用户群，完成入群验证后再私聊发送「' . $claim->keyword() . '」领取。');
+      return true;
+    }
+    // 在群里但还没完成入群验证（待验证名单里、被禁言中）：先验证
+    foreach (TelegramGroupGuard::pendingVerifyForUser($telegramId) as $entry) {
+      if ((int) ($entry['chat_id'] ?? 0) === $groupId) {
+        $reply('🔐 你还没完成入群验证：私聊发送你的订阅链接（或 /bind + 订阅链接）验证通过后，再发送「' . $claim->keyword() . '」领取。订阅链接只私聊发，不要发到群里。');
+        return true;
+      }
+    }
+
+    $result = $claim->claim($telegramId);
+    if ($result === null) {
+      $reply('😢 本轮内测 API 已经发完了，下一轮发放时间看群公告。');
+      return true;
+    }
+    $reply($claim->claimMessage($result['claim'], $result['created']));
     return true;
   }
 

@@ -158,6 +158,30 @@
             "label": "群组邀请链接",
             "description": "首页模块「加入群组」按钮的链接；留空使用系统设置里的 Telegram 群组地址"
         },
+        "api_claim_enable": {
+            "type": "boolean",
+            "default": false,
+            "label": "群友领取内测API",
+            "description": "已验证的群成员私聊机器人发送领取关键词，一人发一份预生成 API Key（Key+API地址+CC Switch教程只私聊发）。Key 池预先导入 v2_telegram_api_claim 表，池子就绪后再打开；机器人需是群管理员（查成员要用）"
+        },
+        "api_claim_keyword": {
+            "type": "string",
+            "default": "领取API",
+            "label": "领取API关键词",
+            "description": "私聊发送这句话领取（整句匹配，也认「领API」「API」，聊天里顺带提到不会触发）"
+        },
+        "api_claim_base_url": {
+            "type": "string",
+            "default": "https://api-8f3k.sp1128.top/v1",
+            "label": "内测API地址",
+            "description": "领取时私聊发给群友的 Base URL"
+        },
+        "api_claim_group_id": {
+            "type": "string",
+            "default": "",
+            "label": "领取API群 ID",
+            "description": "校验成员身份的群数字 id（-100 开头）；留空依次用主群 ID、领优惠码群 ID；都没填时领取不开放"
+        },
         "group_main_chat_id": {
             "type": "string",
             "default": "",
