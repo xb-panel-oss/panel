@@ -157,7 +157,7 @@ class TelegramApiClaimService
         $now = time();
         $rows = [];
         foreach ($pool as $item) {
-            $key = trim((string) ($item['api_key'] ?? ''));
+            $key = trim($item['api_key']);
             if ($key === '') {
                 continue;
             }

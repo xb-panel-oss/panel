@@ -38,6 +38,18 @@ class OrderNoticeTest extends TestCase
         $this->assertSame(OrderNotice::DEFAULT_TEXT, $site['order_notice_text']);
     }
 
+    public function test_default_notice_and_welcome_mail_warn_prohibited_behavior(): void
+    {
+        foreach (['BT/PT', '共享或转售', '滥用', '首次发现', '再次发现', '取消订阅且不予退款'] as $keyword) {
+            $this->assertStringContainsString($keyword, OrderNotice::DEFAULT_TEXT);
+        }
+
+        $welcome = file_get_contents(resource_path('views/mail/default/welcomeFirstOrder.blade.php'));
+        foreach (['禁止行为提醒', 'BT/PT', '共享或转售', '滥用', '首次发现', '再次发现', '取消订阅且不予退款'] as $keyword) {
+            $this->assertStringContainsString($keyword, $welcome);
+        }
+    }
+
     public function test_custom_text_and_switch(): void
     {
         admin_setting([OrderNotice::SETTING_TEXT => "自定义：内容\n第二条"]);
