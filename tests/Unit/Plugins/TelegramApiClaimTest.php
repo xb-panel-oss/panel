@@ -105,6 +105,7 @@ class TelegramApiClaimTest extends TestCase
         $this->assertStringContainsString('sk-test-1', $text);
         $this->assertStringContainsString('https://api-8f3k.sp1128.top/v1', $text);
         $this->assertStringContainsString('https://ccswitch.io/zh/', $text);
+        $this->assertStringContainsString('推荐用 luna', $text);
         $this->assertSame(1001, $this->fake->sent[0]['chatId']);
         $this->assertSame(1001, TelegramApiClaim::where('api_key', 'sk-test-1')->value('telegram_id'));
         $this->assertSame(1, (new TelegramApiClaimService())->remaining());
@@ -168,7 +169,7 @@ class TelegramApiClaimTest extends TestCase
 
     public function test_import_pool_is_idempotent_and_parses_json_shapes(): void
     {
-        $pool = TelegramApiClaimService::poolFromJson(['keys' => [
+        $pool = TelegramApiClaimService::poolFromJson(['pool' => [
             ['key' => 'sk-a', 'name' => 'beta-1'],
             'sk-b',
             ['api_key' => 'sk-c'],

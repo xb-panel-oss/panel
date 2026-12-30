@@ -950,7 +950,7 @@ class Plugin extends AbstractPlugin
 
     $result = $claim->claim($telegramId);
     if ($result === null) {
-      $reply('😢 本轮内测 API 已经发完了，下一轮发放时间看群公告。');
+      $reply('😢 本轮内测 API 已经发完了（先到先得、领完即止），下一轮发放时间看群公告。');
       return true;
     }
     $reply($claim->claimMessage($result['claim'], $result['created']));

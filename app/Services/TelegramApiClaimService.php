@@ -186,8 +186,13 @@ class TelegramApiClaimService
      */
     public static function poolFromJson(mixed $decoded): array
     {
-        if (is_array($decoded) && isset($decoded['keys']) && is_array($decoded['keys'])) {
-            $decoded = $decoded['keys'];
+        if (is_array($decoded)) {
+            foreach (['keys', 'pool'] as $wrapper) {
+                if (isset($decoded[$wrapper]) && is_array($decoded[$wrapper])) {
+                    $decoded = $decoded[$wrapper];
+                    break;
+                }
+            }
         }
         if (!is_array($decoded)) {
             return [];
@@ -224,6 +229,7 @@ class TelegramApiClaimService
             . "1. 打开 " . self::TUTORIAL_URL . " 下载安装 CC Switch\n"
             . "2. 在 CC Switch 里新建供应商，API 地址填上面的 Base URL，API Key 填上面这串\n"
             . "3. 保存并启用，即可在 Claude Code / Codex 里使用\n\n"
-            . '内测额度有限，用完或过期后以群公告为准；用不了先看教程，还不行在群里反馈。';
+            . "🤖 模型全开、额度不限，日常推荐用 luna；高端模型耗额度快，也会挤占大家共用的上游窗口，非必要别一直开。\n"
+            . '先到先得、领完即止；内测期间如有调整以群公告为准。用不了先看教程，还不行在群里反馈。';
     }
 }
