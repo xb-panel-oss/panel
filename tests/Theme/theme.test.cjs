@@ -355,57 +355,130 @@ test('notices render Markdown line breaks and lists, legacy HTML notices stay as
   } finally { dom.window.close(); }
 });
 
-test('order notice must be confirmed before the order is created', async () => {
-  const { dom, calls } = await mountSpa('#/plan/1', {
-    'user/plan/fetch': [{ id: 1, name: '月付50G', month_price: 1788, transfer_enable: 50, show: 1, sell: 1 }],
-    'user/getSubscribe': { plan_id: null, plan: null, u: 0, d: 0, transfer_enable: 0 },
-    'user/comm/config': { currency_symbol: '¥', order_notice: '不支持退款：一经售出<img src=x>\n\n没有标题的一行' },
-    'user/order/preview': { total_amount: 1788 },
-    'user/order/save': 'TR123'
-  });
+const checkoutMocks = (extra = {}) => ({
+  'user/plan/fetch': [{ id: 1, name: '月付50G', month_price: 1788, quarter_price: 25000, transfer_enable: 50, show: 1, sell: 1 }],
+  'user/getSubscribe': { plan_id: null, plan: null, u: 0, d: 0, transfer_enable: 0 },
+  'user/comm/config': { currency_symbol: '¥', order_notice: '不支持退款：一经售出<img src=x>\n\n没有标题的一行' },
+  'user/order/fetch': [],
+  'user/order/preview': { type: 1, payable_amount: 1788 },
+  'user/order/getPaymentMethod': [
+    { id: 1, name: '支付宝', payment: 'Zhiyishou', handling_fee_fixed: 0, handling_fee_percent: 0, max_amount: 20000 },
+    { id: 2, name: '微信', payment: 'Epay', handling_fee_fixed: 0, handling_fee_percent: 5, max_amount: null }
+  ],
+  'user/order/save': 'TR123',
+  ...extra
+});
+const tick = (ms = 40) => new Promise(resolve => setTimeout(resolve, ms));
+const hits = (calls, path) => calls.filter(([url]) => String(url).includes(path)).length;
+
+test('order notice must be ticked before the order is created', async () => {
+  const { dom, calls } = await mountSpa('#/plan/1', checkoutMocks());
   try {
     const doc = dom.window.document;
-    const wait = () => new Promise(resolve => setTimeout(resolve, 30));
-    const saved = () => calls.filter(([url]) => String(url).includes('user/order/save')).length;
-    await wait();
+    await tick();
+    assert.match(doc.getElementById('sl-agree-row').textContent, /不支持退款/);
     doc.getElementById('sl-order-submit').click();
-    await wait();
+    await tick();
+    assert.ok(doc.getElementById('sl-agree-row').classList.contains('is-miss'));
+    assert.equal(hits(calls, 'user/order/save'), 0);
+
+    // 看全文，返回不算确认
+    doc.getElementById('sl-agree-more').click();
     const items = doc.querySelectorAll('.sl-onotice-list li');
     assert.equal(items.length, 2);
     assert.equal(items[0].querySelector('b').textContent, '不支持退款');
     assert.equal(doc.querySelector('.sl-onotice img'), null);
-    assert.equal(saved(), 0);
-
-    // 返回：须知关掉，下单弹窗还在，没有下单
     doc.getElementById('sl-onotice-cancel').click();
     assert.equal(doc.querySelector('.sl-onotice'), null);
-    assert.ok(doc.getElementById('sl-order-submit'));
-    assert.equal(saved(), 0);
+    assert.equal(doc.getElementById('sl-agree').checked, false);
 
-    doc.getElementById('sl-order-submit').click();
-    await wait();
+    // 在全文里点「我已知晓」等于勾上
+    doc.getElementById('sl-agree-more').click();
     doc.getElementById('sl-onotice-ok').click();
-    await wait();
-    assert.equal(saved(), 1);
+    assert.equal(doc.getElementById('sl-agree').checked, true);
+    doc.getElementById('sl-order-submit').click();
+    await tick();
+    assert.equal(hits(calls, 'user/order/save'), 1);
+    assert.equal(hits(calls, 'user/order/checkout'), 1);
   } finally { dom.window.close(); }
 });
 
 test('order is created directly when the order notice is turned off', async () => {
-  const { dom, calls } = await mountSpa('#/plan/1', {
-    'user/plan/fetch': [{ id: 1, name: '月付50G', month_price: 1788, transfer_enable: 50, show: 1, sell: 1 }],
-    'user/getSubscribe': { plan_id: null, plan: null, u: 0, d: 0, transfer_enable: 0 },
-    'user/comm/config': { currency_symbol: '¥', order_notice: null },
-    'user/order/preview': { total_amount: 1788 },
-    'user/order/save': 'TR123'
-  });
+  const { dom, calls } = await mountSpa('#/plan/1', checkoutMocks({ 'user/comm/config': { currency_symbol: '¥', order_notice: null } }));
   try {
     const doc = dom.window.document;
-    const wait = () => new Promise(resolve => setTimeout(resolve, 30));
-    await wait();
+    await tick();
+    assert.equal(doc.getElementById('sl-agree-row'), null);
     doc.getElementById('sl-order-submit').click();
-    await wait();
-    assert.equal(doc.querySelector('.sl-onotice'), null);
-    assert.equal(calls.filter(([url]) => String(url).includes('user/order/save')).length, 1);
+    await tick();
+    assert.equal(hits(calls, 'user/order/save'), 1);
+  } finally { dom.window.close(); }
+});
+
+test('checkout shows the fee in the total and skips methods over their limit', async () => {
+  const { dom } = await mountSpa('#/plan/1', checkoutMocks());
+  try {
+    const doc = dom.window.document;
+    await tick();
+    const total = () => doc.querySelector('.sl-co-total strong').textContent;
+    assert.match(total(), /17\.88/);
+    doc.querySelector('[data-mid="2"]').click();
+    assert.match(total(), /18\.77/, '5% fee must be included in the total');
+
+    // 金额超过支付宝单笔限额：不能选，自动用下一个
+    const real = dom.window.fetch;
+    dom.window.fetch = async (url, init) => String(url).includes('user/order/preview')
+      ? { ok: true, status: 200, json: async () => ({ data: { type: 1, payable_amount: 25000 } }) }
+      : real(url, init);
+    doc.querySelector('[data-mid="1"]').click();
+    doc.querySelector('[data-period="quarter_price"]').click();
+    await tick();
+    assert.equal(doc.querySelector('[data-mid="1"]').disabled, true);
+    assert.equal(doc.querySelector('[data-mid="2"]').getAttribute('aria-checked'), 'true');
+    assert.match(total(), /262\.5/);
+  } finally { dom.window.close(); }
+});
+
+test('an old pending order is cancelled first, but never when it has just been paid', async () => {
+  const old = { trade_no: 'OLD1', status: 0, total_amount: 1788, period: 'month_price', created_at: Math.floor(Date.now() / 1000), plan: { name: '月付50G' } };
+  for (const status of [0, 3]) {
+    const { dom, calls } = await mountSpa('#/plan/1', checkoutMocks({
+      'user/order/fetch': [old], 'user/order/check': status, 'user/order/cancel': true,
+      'user/order/detail': { ...old, status, type: 1 }
+    }));
+    try {
+      const doc = dom.window.document;
+      await tick();
+      assert.match(doc.querySelector('.sl-co-pending').textContent, /自动取消/);
+      doc.getElementById('sl-agree').click();
+      doc.getElementById('sl-order-submit').click();
+      await tick(150);
+      assert.equal(hits(calls, 'user/order/cancel'), status === 0 ? 1 : 0);
+      assert.equal(hits(calls, 'user/order/save'), status === 0 ? 1 : 0);
+      if (status === 3) assert.match(doc.getElementById('sl-sheet-backdrop').textContent, /开通成功/);
+    } finally { dom.window.close(); }
+  }
+});
+
+test('new amount after cancelling the old order needs a second confirmation', async () => {
+  const old = { trade_no: 'OLD1', status: 0, total_amount: 1288, balance_amount: 500, period: 'month_price', created_at: Math.floor(Date.now() / 1000), plan: { name: '月付50G' } };
+  const { dom, calls } = await mountSpa('#/plan/1', checkoutMocks({ 'user/order/fetch': [old], 'user/order/check': 0, 'user/order/cancel': true }));
+  try {
+    const doc = dom.window.document;
+    await tick();
+    const real = dom.window.fetch;
+    dom.window.fetch = async (url, init) => String(url).includes('user/order/preview')
+      ? { ok: true, status: 200, json: async () => ({ data: { type: 1, balance_amount: 500, payable_amount: 1288 } }) }
+      : real(url, init);
+    doc.getElementById('sl-agree').click();
+    doc.getElementById('sl-order-submit').click();
+    await tick(150);
+    assert.equal(hits(calls, 'user/order/cancel'), 1);
+    assert.equal(hits(calls, 'user/order/save'), 0);
+    assert.match(doc.querySelector('.sl-co-total strong').textContent, /12\.88/);
+    doc.getElementById('sl-order-submit').click();
+    await tick();
+    assert.equal(hits(calls, 'user/order/save'), 1);
   } finally { dom.window.close(); }
 });
 

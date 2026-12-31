@@ -248,6 +248,11 @@ class OrderController extends Controller
                 $methods = $methods->reject(fn ($m) => self::paymentExcludedForPlan($m, (int) $order->plan_id)
                     || $m->exceedsLimit((int) $order->total_amount))->values();
             }
+        } elseif ($request->input('plan_id')) {
+            // 收银台下单前先列支付方式：去掉该套餐禁用的；单笔限额随周期和优惠变化，由前台按 max_amount 判断，
+            // 真正付款时 checkout 仍会再校验一次
+            $planId = (int) $request->input('plan_id');
+            $methods = $methods->reject(fn ($m) => self::paymentExcludedForPlan($m, $planId))->values();
         }
 
         if ($request->input('trade_no') && $methods->isEmpty()) {

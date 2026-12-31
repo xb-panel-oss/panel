@@ -81,7 +81,7 @@ const user = {
 
 const alipaySvg = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#1677ff"/><text x="12" y="16.5" text-anchor="middle" fill="#fff" font-size="13" font-family="sans-serif" font-weight="bold">支</text></svg>');
 const paymentMethods = [
-  { id: 1, name: '支付宝（演示扫码）', payment: 'AlipayF2f', icon: alipaySvg, handling_fee_fixed: 0, handling_fee_percent: 0 },
+  { id: 1, name: '支付宝（演示扫码）', payment: 'AlipayF2f', icon: alipaySvg, handling_fee_fixed: 0, handling_fee_percent: 0, max_amount: 20000 },
   { id: 2, name: '微信支付（演示跳转）', payment: 'Epay', icon: '💚', handling_fee_fixed: 0, handling_fee_percent: 2 },
   { id: 3, name: '支付宝-备用（演示）', payment: 'Zhiyishou', icon: '💙', handling_fee_fixed: 100, handling_fee_percent: 0 }
 ];
@@ -108,7 +108,16 @@ const packForecast = () => {
   const pack = level === 'ok' ? null : packs.find(p => p.traffic_gb * gb >= short) || packs[packs.length - 1];
   return { level, daily, run_out_at: Math.round(now + left / daily * 86400), end_at: now + 25 * 86400, end_type: 'reset', shortfall: short, pack_id: pack?.id ?? null, pack_gb: pack?.traffic_gb ?? null, over_packs: !!pack && pack.traffic_gb * gb < short };
 };
-const payPack = (o) => { if (o.period === 'traffic_pack') { packBytes += o.pack_gb * gb; user.transfer_enable += o.pack_gb * gb; } };
+const payPack = (o) => { applyPlan(o);  if (o.period === 'traffic_pack') { packBytes += o.pack_gb * gb; user.transfer_enable += o.pack_gb * gb; } };
+// 付款后换成新套餐，演示「开通成功」页的有效期
+const MONTHS = { month_price: 1, quarter_price: 3, half_year_price: 6, year_price: 12 };
+const applyPlan = (o) => {
+  if (o.period === 'traffic_pack') return;
+  const renew = o.plan_id === user.plan_id;
+  const days = (MONTHS[o.period] || 0) * 30 * 86400;
+  user.expired_at = days ? (renew ? user.expired_at : Math.floor(Date.now() / 1000)) + days : null;
+  if (!renew) { user.plan_id = o.plan_id; user.transfer_enable = o.plan.transfer_enable * gb; user.u = 0; user.d = 0; }
+};
 const rechargeBonus = (cents) => rechargeCfg.bonus.reduce((b, t) => (cents >= t.amount ? Math.max(b, t.bonus) : b), 0);
 const orders = [
   {
@@ -143,6 +152,7 @@ const config = {
   // 与 App\Support\OrderNotice::DEFAULT_TEXT 一致
   order_notice: [
     '不支持退款：套餐是虚拟商品，一经售出不支持退款，也不能以「无法使用」为由要求退款。',
+    '禁止行为：严禁使用本服务进行 BT/PT 下载、共享或转售账号/订阅，以及其他滥用行为。首次发现将提醒警告，再次发现将直接取消订阅且不予退款。',
     '不放心可以先测试：可以先买最便宜的套餐试用，满意后再买合适的套餐。用来测试的套餐同样不支持退款。',
     '节点都经过充分测试：节点正常时，不会出现只有你一个人用不了的情况。',
     '如果只有你用不了：通常是网络环境、客户端配置或软件版本的问题，请先逐项检查，也可以提交工单，我们会协助排查。',
@@ -203,7 +213,7 @@ function demoGet(url) {
       return { enable: true, full: false, reason: null, limit: 350, show_numbers: true, total: 186, premium: 151, normal: 35, remaining: 164, updated_at: Math.floor(Date.now() / 1000), returning: true, new_buy_blocked: false };
     case 'user/checkLogin': return { is_login: true, is_admin: false };
     case 'user/getSubscribe':
-      return { ...user, token: 'preview-only', subscribe_url: 'http://127.0.0.1:' + port + '/preview-subscription-disabled', reset_day: 25, next_reset_at: now + 25 * 86400, plan: examples[1], traffic_pack: packInfo(), traffic_forecast: packForecast() };
+      return { ...user, token: 'preview-only', subscribe_url: 'http://127.0.0.1:' + port + '/preview-subscription-disabled', reset_day: 25, next_reset_at: now + 25 * 86400, plan: examples.find(p => p.id === user.plan_id), traffic_pack: packInfo(), traffic_forecast: packForecast() };
     case 'user/traffic-pack/fetch': {
       const p = packInfo();
       return { ...p, reason: null, balance: Number(user.balance || 0), packs };
@@ -233,7 +243,7 @@ function demoGet(url) {
       const found = orders.find(o => o.trade_no === no);
       return found ? found.status : 0;
     }
-    case 'user/order/getPaymentMethod': return paymentMethods;
+    case 'user/order/getPaymentMethod': return paymentMethods.map(m => ({ max_amount: null, ...m }));
     case 'user/recharge/config': return { ...rechargeCfg, balance: user.balance, methods: paymentMethods };
     case 'user/recharge/check': {
       const r = recharges.find(x => x.trade_no === url.searchParams.get('trade_no'));
@@ -486,7 +496,7 @@ async function handleApiPost(url, req, res) {
     const original = Number(plan[body.period]);
     const isReset = body.period === 'reset_price';
     const isOneTime = body.period === 'onetime_price';
-    if (!isReset && !isOneTime && plan.id !== 2 && plan.transfer_enable < 200) {
+    if (!isReset && !isOneTime && plan.id !== user.plan_id && plan.transfer_enable * gb < user.transfer_enable) {
       res.statusCode = 400;
       res.end(JSON.stringify({ message: '当前订阅未到期，不支持降级更换套餐，请到期后再购买或联系客服' }));
       return;
@@ -496,7 +506,7 @@ async function handleApiPost(url, req, res) {
       const c = checkCoupon(body.coupon_code);
       if (c) coupon = c.type === 1 ? Math.min(original, c.value) : Math.round(original * (c.value / 100));
     }
-    const type = isReset ? 4 : plan.id === 2 ? 2 : 3;
+    const type = isReset ? 4 : plan.id === user.plan_id ? 2 : 3;
     const afterCoupon = original - coupon;
     const surplus = type === 3 ? Math.min(1200, Math.floor(afterCoupon / 2)) : 0;
     const total = afterCoupon - surplus;
@@ -532,13 +542,13 @@ async function handleApiPost(url, req, res) {
       }
       discountAmount = c.type === 1 ? Math.min(base, c.value) : Math.round(base * (c.value / 100));
     }
-    const surplusAmount = plan.id !== 1 ? 100 : 0; // Simulate ¥1 existing-plan deduction for demo clarity
+    const surplusAmount = plan.id === user.plan_id ? 0 : Math.min(1200, Math.floor((base - discountAmount) / 2)); // 与 user/order/preview 一致
     const totalAmount = Math.max(0, base - discountAmount - surplusAmount);
     const tradeNo = 'DEMO' + Date.now();
     orders.unshift({
       id: orders.length + 1, trade_no: tradeNo, plan_id: plan.id, plan, period: body.period,
       total_amount: totalAmount, balance_amount: 0, discount_amount: discountAmount, surplus_amount: surplusAmount,
-      refund_amount: 0, handling_amount: null, status: 0, type: 1, created_at: ts, updated_at: ts, paid_at: null, payment: null
+      refund_amount: 0, handling_amount: null, status: 0, type: plan.id === user.plan_id ? 2 : 3, created_at: ts, updated_at: ts, paid_at: null, payment: null
     });
     res.end(JSON.stringify({ data: tradeNo }));
     return;

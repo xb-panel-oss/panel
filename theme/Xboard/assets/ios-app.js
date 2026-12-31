@@ -137,7 +137,9 @@
     noticeTickerRestart: null,
     noticeTickerShow: null,
     sheetOpen: false,
-    checkoutPeriod: null
+    checkoutPeriod: null,
+    // 从「套餐说明」进来时，下单弹窗里默认展开说明
+    checkoutDetail: null
   };
 
   /* -------------------- Utilities -------------------- */
@@ -1808,21 +1810,21 @@
     });
   }
 
-  // 下单须知：盖在下单弹窗上面，返回后已选的周期和优惠码都还在。一行一条，第一个冒号前面加粗
+  // 购买须知全文：盖在下单弹窗上面，只负责看，确认靠弹窗底部的勾选。一行一条，第一个冒号前面加粗
   function openOrderNotice(backdrop, text, onAgree) {
-    var items = String(text).split('\n').map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) {
-      var m = l.match(/^([^：:]{1,20})[：:]\s*(.+)$/);
-      return '<li>' + (m ? '<b>' + esc(m[1]) + '</b><span>' + esc(m[2]) + '</span>' : '<span>' + esc(l) + '</span>') + '</li>';
+    var opener = document.activeElement;
+    var items = noticeLines(text).map(function (l) {
+      return '<li>' + (l.head ? '<b>' + esc(l.head) + '</b><span>' + esc(l.text) + '</span>' : '<span>' + esc(l.text) + '</span>') + '</li>';
     }).join('');
     var layer = document.createElement('div');
     layer.className = 'sl-onotice';
     layer.innerHTML =
-      '<div class="sl-onotice-card" role="alertdialog" aria-modal="true" aria-labelledby="sl-onotice-title" aria-describedby="sl-onotice-list" tabindex="-1">' +
+      '<div class="sl-onotice-card" role="dialog" aria-modal="true" aria-labelledby="sl-onotice-title" tabindex="-1">' +
         '<div class="sl-onotice-head"><span class="sl-onotice-ico" aria-hidden="true">' + ICONS.shield + '</span><strong id="sl-onotice-title">购买须知</strong></div>' +
         '<ol class="sl-onotice-list" id="sl-onotice-list">' + items + '</ol>' +
         '<div class="sl-onotice-acts">' +
-          '<button type="button" class="ios-btn ios-btn-gray" id="sl-onotice-cancel">再想想</button>' +
-          '<button type="button" class="ios-btn ios-btn-primary" id="sl-onotice-ok">我已知晓，继续下单</button>' +
+          '<button type="button" class="ios-btn ios-btn-gray" id="sl-onotice-cancel">返回</button>' +
+          '<button type="button" class="ios-btn ios-btn-primary" id="sl-onotice-ok">我已知晓</button>' +
         '</div>' +
       '</div>';
     var card = layer.firstChild;
@@ -1830,8 +1832,7 @@
     var cancel = layer.querySelector('#sl-onotice-cancel');
     function close() {
       layer.remove();
-      var submit = backdrop.querySelector('#sl-order-submit');
-      if (submit) submit.focus({ preventScroll: true });
+      if (opener && document.body.contains(opener)) opener.focus({ preventScroll: true });
     }
     ok.addEventListener('click', function () { close(); onAgree(); });
     cancel.addEventListener('click', close);
@@ -1848,6 +1849,110 @@
     card.focus({ preventScroll: true });
   }
 
+  function noticeLines(text) {
+    return String(text || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) {
+      var m = l.match(/^([^：:]{1,20})[：:]\s*(.+)$/);
+      return m ? { head: m[1], text: m[2] } : { head: '', text: l };
+    });
+  }
+
+  // 付款前必须勾选的须知行。text 为空（后台关闭须知）时不显示
+  function agreeRowHtml(text, agreed) {
+    if (!text) return '';
+    var first = noticeLines(text).find(function (l) { return l.head; });
+    return '<div class="sl-agree" id="sl-agree-row">' +
+        '<label class="sl-agree-l"><input type="checkbox" id="sl-agree"' + (agreed ? ' checked' : '') + ' />' +
+          '<span class="sl-agree-box" aria-hidden="true">' + ICONS.check + '</span>' +
+          '<span>我已知晓' + (first ? '「<b>' + esc(first.head) + '</b>」等' : '') + '购买须知</span></label>' +
+        '<button type="button" class="sl-agree-more" id="sl-agree-more">查看须知</button>' +
+      '</div>';
+  }
+  function bindAgreeRow(root, text, onChange) {
+    var box = root.querySelector('#sl-agree');
+    if (!box) return;
+    box.addEventListener('change', function () {
+      root.querySelector('#sl-agree-row').classList.remove('is-miss');
+      onChange(box.checked);
+    });
+    root.querySelector('#sl-agree-more').addEventListener('click', function () {
+      openOrderNotice(root, text, function () {
+        var cur = root.querySelector('#sl-agree');
+        if (cur) cur.checked = true;
+        var row = root.querySelector('#sl-agree-row');
+        if (row) row.classList.remove('is-miss');
+        onChange(true);
+      });
+    });
+  }
+  function nudgeAgree(root) {
+    var row = root.querySelector('#sl-agree-row');
+    if (row) { row.classList.remove('is-miss'); void row.offsetWidth; row.classList.add('is-miss'); }
+    var box = root.querySelector('#sl-agree');
+    if (box) box.focus({ preventScroll: true });
+    toast('请先勾选购买须知', true);
+  }
+
+  // 通道手续费（分），算法与后端 checkout 一致
+  function payFee(m, cents) {
+    if (!m || !(Number(m.handling_fee_fixed) || Number(m.handling_fee_percent))) return 0;
+    return Math.round(cents * (Number(m.handling_fee_percent || 0) / 100) + Number(m.handling_fee_fixed || 0));
+  }
+  // 单笔限额按含手续费的实付金额算，与后端 Payment::exceedsLimit 一致
+  function payOverLimit(m, cents) {
+    return m.max_amount != null && cents + payFee(m, cents) > Number(m.max_amount);
+  }
+  // 返回二维码而不是跳转链接的通道：不用预先开空白标签页
+  function isQrMethod(m) { return !!m && (m.payment === 'AlipayF2f' || m.payment === 'Zhiyishou'); }
+
+  function payMethodsHtml(methods, selected, cents) {
+    return '<div class="ios-group sl-pay-list" role="radiogroup" aria-label="支付方式">' + methods.map(function (m) {
+      var over = payOverLimit(m, cents);
+      var active = !over && m.id === selected;
+      var fee = [];
+      if (Number(m.handling_fee_percent) > 0) fee.push(Number(m.handling_fee_percent) + '%');
+      if (Number(m.handling_fee_fixed) > 0) fee.push(money(m.handling_fee_fixed));
+      var sub = over ? '单笔限额 ' + money(m.max_amount) : fee.length ? '手续费 ' + fee.join(' + ') : '';
+      return '<button type="button" role="radio" aria-checked="' + active + '" class="ios-row sl-pay-item' + (active ? ' sl-pay-row-active' : '') + '" data-mid="' + esc(m.id) + '"' + (over ? ' disabled' : '') + '>' +
+          renderPaymentIcon(m.icon) +
+          '<span class="sl-pay-name">' + esc(m.name) + '</span>' +
+          (sub ? '<small>' + esc(sub) + '</small>' : '') +
+          '<span class="sl-pay-dot' + (active ? ' is-on' : '') + '" aria-hidden="true">' + ICONS.check + '</span>' +
+        '</button>';
+    }).join('') + '</div>';
+  }
+
+  function clearPayingKey() { try { sessionStorage.removeItem(PAYING_KEY); } catch (e) {} }
+
+  // 发起支付。payWin 是点击时同步打开的占位标签页（防弹窗拦截）。余额全额抵扣时直接成功并返回 null
+  function launchCheckout(tradeNo, methodId, payWin) {
+    return api('user/order/checkout', { method: 'POST', body: { trade_no: tradeNo, method: methodId || undefined } }).then(function (res) {
+      if (res.type === -1) {
+        closePayPlaceholder(payWin);
+        openPaySuccessSheet(tradeNo);
+        return null;
+      }
+      if (res.type === 1 && res.data) {
+        // 网关付完不回跳：支付页开新标签，本页留着轮询。占位页被拦截时用等待页上的按钮（真实点击不被拦）
+        try { sessionStorage.setItem(PAYING_KEY, tradeNo); } catch (e) {}
+        res.opened = gotoPayWindow(payWin, res.data);
+      } else {
+        closePayPlaceholder(payWin);
+      }
+      return res;
+    }).catch(function (e) {
+      closePayPlaceholder(payWin);
+      throw e;
+    });
+  }
+
+  // 未付款订单 2 小时后由后端自动取消（OrderHandleJob::PENDING_TIMEOUT）
+  function orderTimeLeft(o) {
+    var sec = Number(o.created_at) + 7200 - Math.floor(Date.now() / 1000);
+    if (!(sec > 0)) return '';
+    var min = Math.ceil(sec / 60);
+    return min >= 60 ? Math.floor(min / 60) + ' 小时' + (min % 60 ? ' ' + (min % 60) + ' 分' : '') : min + ' 分钟';
+  }
+
   function openPlanCheckoutSheet(plan) {
     var available = planPeriods(plan);
     if (!available.length) { toast('该套餐暂无可用购买周期', true); return; }
@@ -1861,7 +1966,17 @@
     // 验证失败：{ msg, alternatives（券有效但不适用当前套餐/周期时，后端给出的可用组合）, coupon }
     var couponErr = null;
     var couponBusy = false;
-    var pendingOrders = null;
+    var couponOpen = !!couponInputVal;
+    var detailOpen = !!state.checkoutDetail;
+    state.checkoutDetail = null;
+    // 还没付款的旧订单：付新的之前会自动取消它
+    var pendingOrder = pendingOrderList()[0] || null;
+    var methods = null;       // null=加载中
+    var methodsFailed = false;
+    var selectedMethod = null;
+    var noticeText = null;    // null=还没加载到，''=后台关闭了须知
+    var agreed = false;
+    var paying = false;
     // 服务端试算（user/order/preview）：含旧套餐折抵、会员折扣和余额抵扣；拿不到时退回本地只算优惠券
     var quote = null;
     var quoteErr = '';
@@ -1911,6 +2026,7 @@
       if (nextPlan && Number(nextPlan.id) !== Number(plan.id)) {
         plan = nextPlan;
         available = planPeriods(plan);
+        loadMethods();
         var head = sheetRoot && sheetRoot.querySelector('.ios-sheet-body');
         if (head) head.scrollTop = 0;
       }
@@ -1920,11 +2036,36 @@
       return verifyCoupon(code, true);
     }
 
+    function loadMethods() {
+      var pid = plan.id;
+      methods = null;
+      methodsFailed = false;
+      api('user/order/getPaymentMethod?plan_id=' + encodeURIComponent(pid)).then(function (r) {
+        if (pid !== plan.id) return;
+        methods = Array.isArray(r.data) ? r.data : [];
+      }).catch(function () {
+        if (pid !== plan.id) return;
+        // 拿不到就先建单，到订单页再选支付方式
+        methods = [];
+        methodsFailed = true;
+      }).then(function () { if (pid === plan.id && sheetRoot) renderCheckout(sheetRoot); });
+    }
+
+    function payable() {
+      return quote ? Number(quote.payable_amount) || 0 : calcFinal(Number(plan[selectedPeriod]) || 0);
+    }
+    // 选中的支付方式；原来选的超出限额时换成第一个能用的
+    function currentMethod() {
+      var cents = payable();
+      var usable = (methods || []).filter(function (m) { return !payOverLimit(m, cents); });
+      return usable.find(function (m) { return m.id === selectedMethod; }) || usable[0] || null;
+    }
+
     function fetchQuote() {
       var seq = ++quoteSeq;
       quote = null;
       quoteErr = '';
-      api('user/order/preview', {
+      return api('user/order/preview', {
         method: 'POST',
         body: { plan_id: plan.id, period: selectedPeriod, coupon_code: couponInfo ? couponInfo._code : undefined }
       }).then(function (r) {
@@ -2016,10 +2157,13 @@
     }
 
     function buildCouponHtml() {
-      if (couponInfo) return '<div style="margin-bottom:14px">' + couponTicketHtml() + '</div>';
-      return '<div style="margin-bottom:14px">' +
+      if (couponInfo) return '<div class="sl-co-sec">' + couponTicketHtml() + '</div>';
+      if (!couponOpen) {
+        return '<button type="button" class="sl-co-coupon" id="sl-coupon-open"><b>优惠码</b><span>有码点这里填 ›</span></button>';
+      }
+      return '<div class="sl-co-sec">' +
           '<div class="sl-coupon-row">' +
-            '<input id="sl-coupon-input" class="ios-field-box sl-coupon-input' + (couponErr ? ' is-err' : '') + '" placeholder="有优惠码就填在这里" value="' + esc(couponInputVal) + '"' +
+            '<input id="sl-coupon-input" class="ios-field-box sl-coupon-input' + (couponErr ? ' is-err' : '') + '" placeholder="输入优惠码" aria-label="优惠码" value="' + esc(couponInputVal) + '"' +
               ' autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-invalid="' + (couponErr ? 'true' : 'false') + '" />' +
             '<button type="button" id="sl-coupon-btn" class="ios-btn ios-btn-tinted"' + (couponBusy ? ' disabled' : '') + '>' + (couponBusy ? '验证中' : '验证') + '</button>' +
           '</div>' +
@@ -2027,75 +2171,74 @@
         '</div>';
     }
 
+    function buildMethodsHtml() {
+      var cents = payable();
+      if (cents <= 0) return quote ? '<div class="sl-co-tip">余额和优惠已全额抵扣，这单不用再付钱。</div>' : '';
+      if (!methods) return '<div class="ios-section-title">支付方式</div><div class="sl-co-tip">正在加载支付方式…</div>';
+      if (methodsFailed) return '<div class="sl-co-tip">支付方式会在下一步选择。</div>';
+      if (!methods.length) return '<div class="sl-co-tip is-warn">这个套餐暂时没有可用的支付方式，请提交工单联系客服。</div>';
+      var m = currentMethod();
+      return '<div class="ios-section-title">支付方式</div>' + payMethodsHtml(methods, m && m.id, cents) +
+        (m ? '' : '<div class="sl-co-tip is-warn" style="margin-top:8px">金额超过了所有支付方式的单笔限额，可以换短一点的周期，或提交工单联系客服。</div>');
+    }
+
     function buildBodyHtml() {
       var userBal = state.info ? Number(state.info.balance || 0) : 0;
+      var specs = planTraffic(plan) + ' · ' + planSpeed(plan) + ' · ' + planDevices(plan);
       return (
-        '<div class="ios-card ios-card-pad" style="margin-bottom:14px">' +
-          '<div style="font-size:18px;font-weight:700">' + esc(plan.name) + '</div>' +
-          '<div class="sl-prose" style="font-size:12.5px;margin-top:6px">' + renderMarkdown(plan.content || '') + '</div>' +
-          '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;font-size:12.5px">' +
-            '<span class="ios-pill ios-pill-blue">流量 ' + (plan.transfer_enable == null ? '不限' : esc(plan.transfer_enable) + ' GB') + '</span>' +
-            '<span class="ios-pill ios-pill-gray">' + (plan.speed_limit ? esc(plan.speed_limit) + ' Mbps' : '不限速') + '</span>' +
-            '<span class="ios-pill ios-pill-gray">' + (plan.device_limit ? esc(plan.device_limit) + ' 台设备' : '不限设备') + '</span>' +
+        '<div class="ios-card sl-co-plan">' +
+          '<div class="sl-co-plan-row">' +
+            '<div><strong>' + esc(plan.name) + '</strong>' + (isPremiumPlan(plan) ? '<span class="ios-pill sl-pill-premium">精品线路</span>' : '') + '</div>' +
+            '<button type="button" class="sl-co-link" id="sl-co-change">换套餐</button>' +
           '</div>' +
+          (plan.content ?
+            '<details id="sl-co-detail"' + (detailOpen ? ' open' : '') + '><summary><span>' + specs + '</span><b>套餐说明</b></summary><div class="sl-prose">' + renderMarkdown(plan.content) + '</div></details>' :
+            '<small>' + specs + '</small>') +
         '</div>' +
-        '<div class="ios-section-title">选择订阅周期</div>' +
-        '<div class="sl-period-grid" style="margin-bottom:14px">' +
+        (pendingOrder ?
+          '<div class="sl-co-pending" role="status">' +
+            '<span>还有一笔未付款的订单：' + esc(orderTitle(pendingOrder)) + ' · ' + money(pendingOrder.total_amount) + '。付下面这单时会自动取消它；如果刚付过，请先等几秒到账。</span>' +
+            '<button type="button" id="sl-go-pending" class="sl-co-link">去付那笔</button>' +
+          '</div>' : '') +
+        '<div class="sl-co-periods" role="radiogroup" aria-label="订阅周期">' +
           available.map(function (p) {
             var active = p[0] === selectedPeriod;
-            // 多月周期：显示折合月价；有月付价时再算相对月付省了多少
+            // 多月周期显示折合月价和相对月付省了多少
             var months = PERIOD_MONTHS[p[0]];
-            var perMonth = months ? Number(plan[p[0]]) / months : null;
-            var monthly = Number(plan.month_price);
-            var save = (months && plan.month_price != null && monthly > 0) ? Math.round((1 - perMonth / monthly) * 100) : 0;
-            return '<button type="button" class="sl-period-pill ' + (active ? 'is-active' : '') + '" data-period="' + esc(p[0]) + '">' +
-              '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;color:var(--ios-muted)"><span>' + esc(p[1]) + '</span>' +
-                (save >= 1 ? '<span class="sl-period-save">省 ' + save + '%</span>' : '') + '</div>' +
-              '<div class="sl-tabular" style="font-size:16px;font-weight:700;margin-top:2px;color:' + (active ? 'var(--ios-accent)' : 'var(--ios-text)') + '">' + money(plan[p[0]]) + '</div>' +
-              (perMonth != null ? '<div class="sl-muted sl-tabular" style="font-size:11px;margin-top:1px">折合 ' + money(Math.round(perMonth)) + '/月</div>' : '') +
+            var save = periodSave(plan, p[0]);
+            return '<button type="button" role="radio" aria-checked="' + active + '" class="sl-period-pill ' + (active ? 'is-active' : '') + '" data-period="' + esc(p[0]) + '">' +
+              '<span>' + esc(p[1]) + (save >= 1 ? '<em>省 ' + save + '%</em>' : '') + '</span>' +
+              '<b class="sl-tabular">' + money(plan[p[0]]) + '</b>' +
+              (months ? '<small class="sl-tabular">' + money(Math.round(Number(plan[p[0]]) / months)) + '/月</small>' : '') +
             '</button>';
           }).join('') +
         '</div>' +
         (quote && Number(quote.type) === 3 ?
-          '<div class="sl-quote-card" style="margin:0 0 14px">' +
-            '<span class="sl-quote-ic">' + ICONS.sparkle + '</span>' +
-            '<div><div class="sl-quote-title">升级换套餐' + (Number(quote.surplus_amount) > 0 ? '，旧套餐折抵 ' + money(quote.surplus_amount) : '') + '</div>' +
-            '<div class="sl-quote-text">' + (Number(quote.surplus_amount) > 0 ? '当前套餐还没用完的部分已折算抵扣（最多抵新套餐价的一半）。' : '当前套餐没有可折抵的剩余价值。') +
-            '付款后立即换成新套餐，到期时间从付款当天起按所选周期计算。</div></div>' +
-          '</div>' : '') +
-        '<div class="ios-section-title">优惠码（可选）</div>' +
+          '<div class="sl-co-tip">' + (Number(quote.surplus_amount) > 0 ? '升级换套餐，旧套餐没用完的部分已抵扣 <b>' + money(quote.surplus_amount) + '</b>（最多抵新套餐价的一半）。' : '升级换套餐，当前套餐没有可抵扣的剩余价值。') + '付款后立即换成新套餐，有效期从今天重新算。</div>' : '') +
         buildCouponHtml() +
-        (userBal > 0 && !quote ? '<div class="sl-muted" style="font-size:12px;padding-left:4px">当前账户余额 ' + money(userBal) + '，下单时将自动抵扣</div>' : '') +
-        (pendingOrders && pendingOrders.length ?
-          '<div class="ios-card ios-card-pad" style="margin-top:12px;border:1px solid var(--ios-orange)">' +
-            '<div style="font-size:13.5px;font-weight:700;color:var(--ios-orange)">存在未付款订单</div>' +
-            '<div class="sl-muted" style="font-size:12px;margin-top:4px">' + esc(orderTitle(pendingOrders[0])) + ' · ' + money(pendingOrders[0].total_amount) + '</div>' +
-            '<div style="display:flex;gap:8px;margin-top:10px">' +
-              '<button type="button" id="sl-go-pending" class="ios-btn ios-btn-primary ios-btn-sm" style="flex:1">去支付</button>' +
-              '<button type="button" id="sl-cancel-pending" class="ios-btn ios-btn-danger ios-btn-sm" style="flex:1">取消旧订单</button>' +
-            '</div>' +
-          '</div>' : '')
+        (userBal > 0 && !quote ? '<div class="sl-co-tip">账户余额 ' + money(userBal) + ' 会自动抵扣</div>' : '') +
+        buildMethodsHtml()
       );
     }
 
     function buildFootHtml() {
       var base = Number(plan[selectedPeriod]) || 0;
-      var finalAmt = quote ? Number(quote.payable_amount) || 0 : calcFinal(base);
-      var detail = quote ? quoteBreakdown(quote) : '';
-      var label = quote ? (detail ? '实付' : '应付金额') : '预估金额' + (finalAmt < base ? ' · 已优惠 ' + money(base - finalAmt) : '');
+      var cents = payable();
+      var m = cents > 0 ? currentMethod() : null;
+      var fee = payFee(m, cents);
+      var detail = quote ? quoteBreakdown(quote) : (cents < base ? '已优惠 ' + money(base - cents) : '');
+      var blocked = !!quoteErr || (cents > 0 && !!methods && !methodsFailed && !m);
       return (
-        (quoteErr ?
-          '<div class="sl-quote-warn">' + ICONS.alert + '<span>' + esc(quoteErr) + '</span></div>' : '') +
-        '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px">' +
-          '<div style="min-width:0">' +
-            '<div class="sl-muted" style="font-size:11.5px">' + label + '</div>' +
-            '<div style="display:flex;align-items:baseline;gap:6px">' +
-              '<strong class="sl-tabular" style="font-size:22px;color:var(--ios-accent)">' + money(finalAmt) + '</strong>' +
-              (finalAmt < base ? '<del class="sl-muted sl-tabular" style="font-size:13px">' + money(base) + '</del>' : '') +
-            '</div>' +
+        (quoteErr ? '<div class="sl-quote-warn">' + ICONS.alert + '<span>' + esc(quoteErr) + '</span></div>' : agreeRowHtml(noticeText, agreed)) +
+        '<div class="sl-co-foot">' +
+          '<div>' +
+            '<div class="sl-muted" style="font-size:11.5px">' + (quote ? '应付' : '预估') + (fee > 0 ? '（含手续费 ' + money(fee) + '）' : '金额') + '</div>' +
+            '<div class="sl-co-total"><strong class="sl-tabular">' + money(cents + fee) + '</strong>' +
+              (cents < base ? '<del class="sl-muted sl-tabular">' + money(base) + '</del>' : '') + '</div>' +
             (detail ? '<div class="sl-quote-detail sl-tabular">' + esc(detail) + '</div>' : '') +
           '</div>' +
-          '<button type="button" id="sl-order-submit" class="ios-btn ios-btn-primary" style="flex:1;max-width:240px"' + (quoteErr ? ' disabled' : '') + '>' + (quoteErr ? '暂不可购买' : '提交订单并支付') + '</button>' +
+          '<button type="button" id="sl-order-submit" class="ios-btn ios-btn-primary"' + (blocked || paying ? ' disabled' : '') + '>' +
+            (paying ? '正在下单…' : blocked ? '暂不可购买' : quote && cents <= 0 ? '确认开通' : methodsFailed ? '下一步' : '立即付款') + '</button>' +
         '</div>'
       );
     }
@@ -2105,6 +2248,7 @@
       // 试算异步回来会重绘，先保住用户正在输入的优惠码
       var liveInp = root.querySelector('#sl-coupon-input');
       if (liveInp) couponInputVal = liveInp.value;
+      var focusSel = checkoutFocusKey(root);
       var sheet = root.querySelector('.ios-sheet');
       root.querySelector('.ios-sheet-body').innerHTML = buildBodyHtml();
       var foot = sheet.querySelector('.ios-sheet-foot');
@@ -2115,6 +2259,17 @@
       }
       foot.innerHTML = buildFootHtml();
       mountSheet(root);
+      // 重绘会换掉所有元素，把焦点还给用户刚才停留的控件
+      var back = focusSel && root.querySelector(focusSel);
+      if (back && !back.disabled) back.focus({ preventScroll: true });
+    }
+    function checkoutFocusKey(root) {
+      var el = document.activeElement;
+      if (!el || !root.contains(el)) return '';
+      if (el.id) return '#' + el.id;
+      if (el.getAttribute('data-period')) return '[data-period="' + el.getAttribute('data-period') + '"]';
+      if (el.getAttribute('data-mid')) return '[data-mid="' + el.getAttribute('data-mid') + '"]';
+      return '';
     }
 
     function mountSheet(root) {
@@ -2131,10 +2286,32 @@
           else renderCheckout(root);
         });
       });
+      root.querySelectorAll('[data-mid]').forEach(function (el) {
+        el.addEventListener('click', function () {
+          selectedMethod = Number(el.getAttribute('data-mid'));
+          renderCheckout(root);
+        });
+      });
+      root.querySelector('#sl-co-change').addEventListener('click', function () {
+        closeSheet();
+        if (state.route !== 'plan' || state.param) navigate('plan');
+      });
+      var detail = root.querySelector('#sl-co-detail');
+      if (detail) detail.addEventListener('toggle', function () { detailOpen = detail.open; });
+      bindAgreeRow(root, noticeText, function (v) { agreed = v; });
+      var openCoupon = root.querySelector('#sl-coupon-open');
+      if (openCoupon) {
+        openCoupon.addEventListener('click', function () {
+          couponOpen = true;
+          renderCheckout(root);
+          root.querySelector('#sl-coupon-input').focus();
+        });
+      }
       var changeCoupon = root.querySelector('#sl-coupon-change');
       if (changeCoupon) {
         changeCoupon.addEventListener('click', function () {
           couponInputVal = couponInfo ? couponInfo._code : couponInputVal;
+          couponOpen = true;
           couponInfo = null;
           couponErr = null;
           fetchQuote();
@@ -2183,77 +2360,108 @@
         });
       });
       var goPend = root.querySelector('#sl-go-pending');
-      if (goPend && pendingOrders && pendingOrders[0]) {
-        goPend.addEventListener('click', function () {
-          openOrderDetailSheet(pendingOrders[0].trade_no);
+      if (goPend) goPend.addEventListener('click', function () { openOrderDetailSheet(pendingOrder.trade_no); });
+      root.querySelector('#sl-order-submit').addEventListener('click', function () { submit(root); });
+    }
+
+    function submit(root) {
+      if (paying) return;
+      var inp = root.querySelector('#sl-coupon-input');
+      var typed = inp ? inp.value.trim() : '';
+      // 填了码却没点验证：先帮他验证，让他看清优惠后的金额再付款
+      if (!couponInfo && typed) {
+        verifyCoupon(typed).then(function (ok) {
+          if (ok) toast('优惠码已用上，确认金额后再付款');
         });
+        return;
       }
-      var cancelPend = root.querySelector('#sl-cancel-pending');
-      if (cancelPend && pendingOrders && pendingOrders[0]) {
-        cancelPend.addEventListener('click', function () {
-          runBusy(cancelPend, '取消中...', function () { return api('user/order/cancel', { method: 'POST', body: { trade_no: pendingOrders[0].trade_no } }).then(function () {
-            toast('旧订单已取消，请重新提交');
-            pendingOrders = null;
-            state.orders = null;
-            renderCheckout(root);
-          }); });
-        });
-      }
-      root.querySelector('#sl-order-submit').addEventListener('click', function () {
-        var btn = root.querySelector('#sl-order-submit');
-        var inp = root.querySelector('#sl-coupon-input');
-        var typed = inp ? inp.value.trim() : '';
-        // 填了码却没点验证：先帮他验证，让他看清优惠后的金额再提交
-        if (!couponInfo && typed) {
-          verifyCoupon(typed).then(function (ok) {
-            if (ok) toast('优惠码已用上，确认金额后再提交');
-          });
-          return;
-        }
-        // 先弹下单须知，确认后才创建订单
-        btn.disabled = true;
+      if (noticeText === null) {
+        // 须知还没拿到（打开时加载失败）：重新取，拿到后让用户勾选
         loadOrderNotice().then(function (text) {
-          btn.disabled = false;
-          // 等须知内容时弹窗已经关掉，就不再继续
+          noticeText = text || '';
           if (!document.body.contains(root)) return;
-          if (text) openOrderNotice(root, text, function () { createOrder(root); });
-          else createOrder(root);
-        }).catch(function (e) {
-          btn.disabled = false;
-          toast((e && e.message) || '购买须知加载失败，请重试', true);
+          renderCheckout(root);
+          if (noticeText) nudgeAgree(root); else submit(root);
+        }).catch(function (e) { toast((e && e.message) || '购买须知加载失败，请重试', true); });
+        return;
+      }
+      if (noticeText && !agreed) { nudgeAgree(root); return; }
+      var cents = payable();
+      var m = cents > 0 ? currentMethod() : null;
+      if (cents > 0 && !methods) { toast('支付方式还在加载，请稍候'); return; }
+      if (cents > 0 && !m && !methodsFailed) return;
+      // 占位标签页必须在点击里同步打开，之后才去建单
+      var payWin = m && !isQrMethod(m) ? openPayPlaceholder() : null;
+      paying = true;
+      renderCheckout(root);
+      var tradeNo = null;
+      cancelPending(cents).then(function (go) {
+        if (!go || !document.body.contains(root)) return null;
+        return api('user/order/save', {
+          method: 'POST',
+          body: { plan_id: plan.id, period: selectedPeriod, coupon_code: couponInfo ? couponInfo._code : undefined }
+        }).then(function (r) { tradeNo = r.data; state.orders = null; return tradeNo; });
+      }).then(function (no) {
+        // 建单前被拦下（旧订单已付款、金额变了），或下单途中关掉了弹窗：不发起支付
+        if (!no || !document.body.contains(root)) { closePayPlaceholder(payWin); return; }
+        if (cents > 0 && !m) { openOrderDetailSheet(no); return; }
+        return launchCheckout(no, m && m.id, payWin).then(function (res) {
+          if (res) openOrderDetailSheet(no, { payResult: res, methodId: m && m.id });
+        });
+      }).catch(function (e) {
+        closePayPlaceholder(payWin);
+        toast(e.message, true);
+        // 订单建好了但支付没拉起来：到订单页换一种支付方式接着付
+        if (tradeNo) { if (document.body.contains(root)) openOrderDetailSheet(tradeNo); return; }
+        return loadPending();
+      }).then(function () {
+        paying = false;
+        if (document.body.contains(root)) renderCheckout(root);
+      });
+    }
+
+    function loadPending() {
+      return api('user/order/fetch?status=0').then(function (r) {
+        pendingOrder = (Array.isArray(r.data) ? r.data : [])[0] || null;
+      }).catch(function () {});
+    }
+
+    // 有旧的未付款订单就先取消它。取消前先查一次，别把刚付完款的订单取消掉。
+    // 返回 false 表示不要继续建单
+    function cancelPending(shownCents) {
+      if (!pendingOrder) return Promise.resolve(true);
+      var old = pendingOrder;
+      return api('user/order/check?trade_no=' + encodeURIComponent(old.trade_no)).then(function (r) {
+        if (r.data === 1 || r.data === 3) {
+          toast('上一笔订单已经付款成功，没有重复下单');
+          openPaySuccessSheet(old.trade_no);
+          return false;
+        }
+        var cancelled = r.data === 0
+          ? api('user/order/cancel', { method: 'POST', body: { trade_no: old.trade_no } })
+          : Promise.resolve();
+        return cancelled.then(function () {
+          pendingOrder = null;
+          state.orders = null;
+          clearPayingKey();
+          // 旧订单占用的余额、优惠码次数退回来了，金额可能变，变了就让用户看清再付
+          return fetchQuote();
+        }).then(function () {
+          if (quoteErr) return false;
+          if (payable() === shownCents) return true;
+          toast('旧订单已取消，抵扣金额有变化，请确认后再付款');
+          return false;
         });
       });
     }
 
-    function createOrder(root) {
-      var btn = root.querySelector('#sl-order-submit');
-      var code = couponInfo ? couponInfo._code : '';
-      btn.disabled = true;
-      btn.textContent = '创建订单中...';
-      api('user/order/save', {
-        method: 'POST',
-        body: { plan_id: plan.id, period: selectedPeriod, coupon_code: code || undefined }
-      }).then(function (r) {
-        var tradeNo = r.data;
-        toast('订单创建成功');
-        state.orders = null;
-        openOrderDetailSheet(tradeNo);
-      }).catch(function (e) {
-        btn.disabled = false;
-        btn.textContent = '提交订单并支付';
-        toast(e.message, true);
-        if (String(e.message || '').indexOf('未付款') !== -1) {
-          api('user/order/fetch?status=0').then(function (ord) {
-            pendingOrders = Array.isArray(ord.data) ? ord.data : [];
-            renderCheckout(root);
-          }).catch(function () {});
-        }
-      });
-    }
-
-    openSheet('确认订阅方案', '', function (root) {
+    openSheet('确认并付款', '', function (root) {
       renderCheckout(root);
       fetchQuote();
+      loadMethods();
+      loadOrderNotice().then(function (text) { noticeText = text || ''; })
+        .then(function () { if (document.body.contains(root)) renderCheckout(root); }, function () {});
+      if (!pendingOrder) loadPending().then(function () { if (pendingOrder && document.body.contains(root)) renderCheckout(root); });
       if (couponInputVal) verifyCoupon(couponInputVal.trim(), true);
     });
   }
@@ -2299,10 +2507,7 @@
     (function checkOrder() {
       api('user/order/check?trade_no=' + encodeURIComponent(tradeNo)).then(function (chk) {
         if (chk.data === 3 || chk.data === 1) {
-          toast('支付成功，订阅已更新');
-          state.sub = null; state.orders = null;
-          loadRouteData(state.route).then(render);
-          openOrderDetailSheet(tradeNo);
+          openPaySuccessSheet(tradeNo);
         } else if (chk.data === 0 && tries < 5) {
           tries++;
           setTimeout(checkOrder, 2000);
@@ -2343,6 +2548,8 @@
     var data = null;
     var picked = null;
     var pending = null;
+    var noticeText = null;
+    var agreed = false;
     openSheet('流量加油包', '<div class="sl-muted" style="text-align:center;padding:24px">正在加载加油包...</div>');
     var root = document.getElementById('sl-sheet-backdrop');
 
@@ -2401,11 +2608,10 @@
           '</div>' : '');
       if (!foot) { foot = document.createElement('div'); foot.className = 'ios-sheet-foot'; sheet.appendChild(foot); }
       var deduct = Math.min(Number(data.balance) || 0, Number(p.price));
-      foot.innerHTML =
+      foot.innerHTML = agreeRowHtml(noticeText, agreed) +
         '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px">' +
           '<div style="min-width:0"><div class="sl-muted" style="font-size:11.5px">' + (deduct > 0 ? '余额抵扣 ' + money2(deduct) + '，应付' : '应付金额') + '</div>' +
             '<strong class="sl-tabular" style="font-size:22px;color:var(--ios-accent)">' + money2(p.price - deduct) + '</strong></div>' +
-          // 沿用下单按钮的 id：须知弹窗关闭后焦点会回到它
           '<button type="button" id="sl-order-submit" class="ios-btn ios-btn-primary" style="flex:1;max-width:240px">购买 ' + esc(p.traffic_gb) + ' GB</button>' +
         '</div>';
 
@@ -2421,18 +2627,24 @@
       if (up) up.addEventListener('click', function () { navigate('plan'); });
       var pend = body.querySelector('#sl-tp-pending');
       if (pend) pend.addEventListener('click', function () { openOrderDetailSheet(pending.trade_no); });
+      bindAgreeRow(root, noticeText, function (v) { agreed = v; });
       var submit = foot.querySelector('#sl-order-submit');
       submit.addEventListener('click', function () {
-        submit.disabled = true;
-        loadOrderNotice().then(function (text) {
-          submit.disabled = false;
-          if (!alive()) return;
-          if (text) openOrderNotice(root, text, function () { buy(submit); });
-          else buy(submit);
-        }).catch(function (e) {
-          submit.disabled = false;
-          toast((e && e.message) || '购买须知加载失败，请重试', true);
-        });
+        if (noticeText === null) {
+          submit.disabled = true;
+          loadOrderNotice().then(function (text) {
+            noticeText = text || '';
+            if (!alive()) return;
+            paint();
+            if (noticeText) nudgeAgree(root); else buy(foot.querySelector('#sl-order-submit'));
+          }).catch(function (e) {
+            submit.disabled = false;
+            toast((e && e.message) || '购买须知加载失败，请重试', true);
+          });
+          return;
+        }
+        if (noticeText && !agreed) { nudgeAgree(root); return; }
+        buy(submit);
       });
     }
 
@@ -2450,6 +2662,7 @@
       });
     }
 
+    loadOrderNotice().then(function (text) { noticeText = text || ''; if (data) paint(); }).catch(function () {});
     Promise.all([api('user/traffic-pack/fetch'), api('user/getSubscribe')]).then(function (res) {
       state.sub = res[1].data;
       data = res[0].data || {};
@@ -2464,234 +2677,317 @@
     });
   }
 
-  function openOrderDetailSheet(tradeNo) {
-    openSheet('订单详情', '<div class="sl-muted" style="text-align:center;padding:24px">正在加载订单信息...</div>');
+  // 订单弹窗。未付款：选支付方式 → 等待付款；已结束的订单只看详情。
+  // opts.payResult：收银台已经拉起支付，直接进等待付款
+  function openOrderDetailSheet(tradeNo, opts) {
+    opts = opts || {};
+    openSheet(opts.payResult ? '等待付款' : '订单详情', '<div class="sl-muted" style="text-align:center;padding:24px">正在加载订单信息...</div>');
+    var root = document.getElementById('sl-sheet-backdrop');
+    var methodsErr = '';
+    function alive() { return !!root && document.body.contains(root); }
+
     Promise.all([
       api('user/order/detail?trade_no=' + encodeURIComponent(tradeNo)),
-      api('user/order/getPaymentMethod?trade_no=' + encodeURIComponent(tradeNo)).catch(function () { return { data: [] }; })
+      api('user/order/getPaymentMethod?trade_no=' + encodeURIComponent(tradeNo)).catch(function (e) { methodsErr = (e && e.message) || ''; return { data: [] }; })
     ]).then(function (res) {
+      if (!alive()) return;
       var order = res[0].data;
+      // 订单信息还没加载完就已经付好了：直接到成功页
+      if (opts.payResult && (Number(order.status) === 1 || Number(order.status) === 3)) { openPaySuccessSheet(tradeNo); return; }
       var methods = Array.isArray(res[1].data) ? res[1].data : [];
       var st = ORDER_STATUS[order.status] || ['未知', 'ios-pill-gray'];
-      var selectedMethod = methods[0] ? methods[0].id : null;
-      var payResult = null;
+      var payResult = Number(order.status) === 0 && opts.payResult ? opts.payResult : null;
+      var amount = Number(order.total_amount);
+      var preferred = opts.methodId || order.payment_id;
+      var selectedMethod = (methods.find(function (m) { return m.id === preferred; }) || methods[0] || {}).id || null;
 
-      function renderOrderBody(root) {
-        var body = root.querySelector('.ios-sheet-body');
-        var fee = 0;
-        var mObj = methods.find(function (m) { return m.id === selectedMethod; });
-        if (mObj && (mObj.handling_fee_fixed || mObj.handling_fee_percent)) {
-          fee = Math.round((Number(order.total_amount) * (Number(mObj.handling_fee_percent || 0) / 100)) + Number(mObj.handling_fee_fixed || 0));
-        }
+      function method() { return methods.find(function (m) { return m.id === selectedMethod; }) || null; }
+      function setTitle(t) { var el = root.querySelector('#sl-sheet-title'); if (el) el.textContent = t; }
+      function periodName() {
+        var p = PERIODS.find(function (x) { return x[0] === order.period; });
+        return p ? p[1] : '';
+      }
 
-        var breakdown = [];
-        if (Number(order.discount_amount) > 0) breakdown.push(['优惠抵扣', '-' + money(order.discount_amount)]);
-        if (Number(order.surplus_amount) > 0) breakdown.push(['旧套餐折抵', '-' + money(order.surplus_amount)]);
-        if (Number(order.balance_amount) > 0) breakdown.push(['余额抵扣', '-' + money(order.balance_amount)]);
-        if (fee > 0) breakdown.push(['通道手续费', '+' + money(fee)]);
-
-        var html =
-          '<div class="ios-card ios-card-pad" style="margin-bottom:14px">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
-              '<span style="font-size:16px;font-weight:700">' + esc(orderTitle(order)) + '</span>' +
-              '<span class="ios-pill ' + st[1] + '">' + st[0] + '</span>' +
-            '</div>' +
-            '<div class="sl-muted" style="font-size:12px">订单号：' + esc(order.trade_no) + '</div>' +
-            '<div class="sl-muted" style="font-size:12px;margin-top:2px">创建时间：' + fmtDate(order.created_at, true) + '</div>' +
-            (breakdown.length ? '<div style="margin-top:10px;padding-top:10px;border-top:0.5px solid var(--ios-line);display:grid;gap:4px;font-size:12.5px">' +
-              breakdown.map(function (b) {
-                return '<div style="display:flex;justify-content:space-between"><span class="sl-muted">' + b[0] + '</span><span class="sl-tabular">' + b[1] + '</span></div>';
-              }).join('') +
-            '</div>' : '') +
-            '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;padding-top:12px;border-top:0.5px solid var(--ios-line)">' +
-              '<span class="sl-muted" style="font-size:13px">实付金额</span>' +
-              '<strong class="sl-tabular" style="font-size:22px;color:var(--ios-accent)">' + money(Number(order.total_amount) + fee) + '</strong>' +
-            '</div>' +
+      function detailHtml() {
+        // 已结束的订单手续费以下单时记录的为准，没付款的按当前选的方式算
+        var fee = Number(order.status) === 0 ? payFee(method(), amount) : Number(order.handling_amount) || 0;
+        var rows = [];
+        if (Number(order.discount_amount) > 0) rows.push(['优惠抵扣', '-' + money(order.discount_amount)]);
+        if (Number(order.surplus_amount) > 0) rows.push(['旧套餐折抵', '-' + money(order.surplus_amount)]);
+        if (Number(order.balance_amount) > 0) rows.push(['余额抵扣', '-' + money(order.balance_amount)]);
+        if (fee > 0) rows.push(['通道手续费', '+' + money(fee)]);
+        return '<div class="ios-card ios-card-pad sl-od-card">' +
+            '<div class="sl-od-top"><strong>' + esc(orderTitle(order)) + (periodName() ? '<small> · ' + esc(periodName()) + '</small>' : '') + '</strong>' +
+              '<span class="ios-pill ' + st[1] + '">' + st[0] + '</span></div>' +
+            '<div class="sl-od-no">订单号 ' + esc(order.trade_no) + '</div>' +
+            '<div class="sl-od-no">创建于 ' + fmtDate(order.created_at, true) + '</div>' +
+            (rows.length ? '<div class="sl-od-rows">' + rows.map(function (b) {
+              return '<div><span>' + b[0] + '</span><span class="sl-tabular">' + b[1] + '</span></div>';
+            }).join('') + '</div>' : '') +
+            '<div class="sl-od-total"><span>' + (Number(order.status) === 0 ? '应付金额' : '实付金额') + '</span><strong class="sl-tabular">' + money(amount + fee) + '</strong></div>' +
           '</div>';
+      }
 
-        var footHtml = '';
-        if (order.status === 0) {
-          if (payResult && (payResult.type === 0 || payResult.type === 1)) {
-            if (payResult.type === 0) {
-              var qr = window.SLQR ? window.SLQR.toSvg(payResult.data, 188) : '';
-              html +=
-                '<div class="ios-card ios-card-pad" style="text-align:center;margin-bottom:14px">' +
-                  '<div style="display:inline-block;padding:10px;background:#fff;border-radius:16px;box-shadow:var(--ios-shadow)">' + qr + '</div>' +
-                  '<div style="font-size:13.5px;font-weight:700;margin-top:10px">请使用对应 App 扫码完成支付</div>' +
-                  '<div class="sl-muted" style="font-size:12px;margin-top:4px">支付完成后页面每 3 秒自动检查一次；若已付款未刷新，可点下方刷新状态或返回「我的订阅」确认。</div>' +
-                  (String(payResult.data).indexOf('http') === 0 ? '<a class="ios-btn ios-btn-tinted ios-btn-sm" style="margin-top:10px" href="' + esc(payResult.data) + '" target="_blank" rel="noopener">直接打开支付链接</a>' : '') +
-                '</div>';
-            } else {
-              html +=
-                '<div class="ios-card ios-card-pad" style="text-align:center;margin-bottom:14px">' +
-                  '<div style="font-size:14.5px;font-weight:700">已生成支付页面</div>' +
-                  '<div class="sl-muted" style="font-size:12.5px;margin-top:6px">若浏览器未自动打开新窗口，请点击下方按钮前往支付；支付完成后会自动确认。</div>' +
-                  (payResult.data ? '<a class="ios-btn ios-btn-primary ios-btn-block" style="margin-top:12px" href="' + esc(payResult.data) + '" target="_blank" rel="noopener">前往支付页面 ↗</a>' : '') +
-                '</div>';
-            }
-            html += '<button type="button" id="sl-pay-refresh" class="ios-btn ios-btn-tinted ios-btn-block">我已完成支付，刷新订单状态</button>';
-            footHtml =
-              '<div style="display:flex;gap:10px">' +
-                '<button type="button" id="sl-pay-back" class="ios-btn ios-btn-gray" style="flex:1">← 更换支付方式</button>' +
-                '<button type="button" id="sl-pay-cancel" class="ios-btn ios-btn-danger" style="flex:1">取消订单</button>' +
-              '</div>';
-          } else {
-            if (methods.length) {
-              html += '<div class="ios-section-title">选择支付方式</div><div class="ios-group" style="margin-bottom:8px">' +
-                methods.map(function (m) {
-                  var active = m.id === selectedMethod;
-                  var feeText = [];
-                  if (Number(m.handling_fee_percent) > 0) feeText.push(Number(m.handling_fee_percent) + '%');
-                  if (Number(m.handling_fee_fixed) > 0) feeText.push(money(m.handling_fee_fixed));
-                  return '<div class="ios-row ios-row-clickable no-inset ' + (active ? 'sl-pay-row-active' : '') + '" data-mid="' + m.id + '">' +
-                    renderPaymentIcon(m.icon) +
-                    '<div style="flex:1;min-width:0">' +
-                      '<div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(m.name) + '</div>' +
-                      (feeText.length ? '<div class="sl-muted" style="font-size:11.5px">手续费 +' + esc(feeText.join(' + ')) + '</div>' : '') +
-                    '</div>' +
-                    '<span style="width:22px;text-align:right;color:var(--ios-accent);font-weight:700">' + (active ? '✓' : '') + '</span>' +
-                  '</div>';
-                }).join('') +
-              '</div>';
-            } else if (Number(order.total_amount) > 0) {
-              html += '<div class="ios-card ios-card-pad sl-muted" style="text-align:center;font-size:13px">暂无可用支付方式，请联系客服</div>';
-            }
-            footHtml =
-              '<div style="display:flex;gap:10px">' +
-                '<button type="button" id="sl-pay-cancel" class="ios-btn ios-btn-danger" style="flex:1">取消订单</button>' +
-                '<button type="button" id="sl-pay-now" class="ios-btn ios-btn-primary" style="flex:2">立即支付</button>' +
-              '</div>';
-          }
+      function leftHtml() {
+        var left = orderTimeLeft(order);
+        return left ? '<div class="sl-pw-left">订单保留 <b class="sl-tabular">' + left + '</b>，超时自动取消</div>' : '';
+      }
+
+      function waitingHtml() {
+        var m = method();
+        var data = String(payResult.data || '');
+        var isLink = /^https?:\/\//i.test(data);
+        var isQr = payResult.type === 0;
+        var mobile = isMobileLike();
+        var name = m ? m.name : '';
+        var link = function (text, cls) { return '<a class="ios-btn ' + cls + ' ios-btn-block" id="sl-pay-open" href="' + esc(data) + '" target="_blank" rel="noopener">' + text + '</a>'; };
+        var qr = isQr && window.SLQR ? '<div class="sl-pw-qr">' + window.SLQR.toSvg(data, 176) + '</div>' : '';
+        var main;
+        if (isQr && mobile && isLink) {
+          // 手机扫不了自己屏幕上的码：先给能直接点开的付款链接
+          main = link(/alipay/i.test(data) ? '打开支付宝付款' : '打开付款页面', 'ios-btn-primary') + '<div class="sl-pw-or">或用另一台手机扫码</div>' + qr;
+        } else if (isQr) {
+          main = qr + '<div class="sl-pw-or">用对应的 App 扫码付款</div>' + (isLink ? link('在浏览器打开付款链接', 'ios-btn-tinted') : '');
+        } else {
+          main = isLink ? link(payResult.opened ? '重新打开支付页面' : '前往支付页面', 'ios-btn-primary') : '';
         }
-        body.innerHTML = html;
+        return '<div class="ios-card ios-card-pad sl-pw">' +
+            '<div class="sl-pw-state"><span class="sl-rc-spin" aria-hidden="true"></span>等待付款</div>' +
+            '<div class="sl-pw-num sl-tabular">' + money(amount + payFee(m, amount)) + '</div>' +
+            '<div class="sl-pw-sub">' + esc([orderTitle(order), periodName(), name].filter(Boolean).join(' · ')) + '</div>' +
+            main +
+            '<button type="button" id="sl-pay-refresh" class="ios-btn ios-btn-gray ios-btn-block">我已付款，查一下</button>' +
+            '<div class="sl-pw-hint">付好后回到这里，会自动显示结果</div>' +
+          '</div>' +
+          '<div class="sl-pw-meta">' + leftHtml() +
+            '<div>订单号 <span>' + esc(order.trade_no) + '</span><button type="button" class="sl-co-link" id="sl-pay-copy">复制</button></div></div>' +
+          '<div class="sl-pw-links">' +
+            '<button type="button" id="sl-pay-back" class="sl-co-link">换一种支付方式</button>' +
+            '<button type="button" id="sl-pay-cancel" class="sl-co-link is-muted">取消订单</button>' +
+          '</div>';
+      }
+
+      function stopPoll() { if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; } }
+
+      // 查一次结果。返回 true 表示订单已经有结果、界面已切走
+      function checkOnce() {
+        return api('user/order/check?trade_no=' + encodeURIComponent(order.trade_no)).then(function (r) {
+          if (!alive()) return true;
+          if (r.data === 1 || r.data === 3) {
+            stopPoll();
+            openPaySuccessSheet(order.trade_no);
+            return true;
+          }
+          if (r.data === 2) {
+            stopPoll();
+            clearPayingKey();
+            state.orders = null;
+            toast('订单已超时取消，请重新下单', true);
+            openOrderDetailSheet(order.trade_no);
+            return true;
+          }
+          return false;
+        });
+      }
+      function startPoll() {
+        stopPoll();
+        state.pollTimer = setInterval(function () {
+          if (document.hidden) return;
+          checkOnce().catch(function () {});
+        }, 3000);
+      }
+      // 从支付宝 / 微信切回来时马上查，不用等下一次轮询
+      function onVisible() {
+        if (!alive()) { document.removeEventListener('visibilitychange', onVisible); return; }
+        if (!document.hidden && payResult) checkOnce().catch(function () {});
+      }
+      document.addEventListener('visibilitychange', onVisible);
+
+      function paint() {
+        var body = root.querySelector('.ios-sheet-body');
         var sheet = root.querySelector('.ios-sheet');
         var foot = sheet.querySelector('.ios-sheet-foot');
+        var pending = Number(order.status) === 0;
+        var footHtml = '';
+        if (pending && payResult) {
+          setTitle('等待付款');
+          body.innerHTML = waitingHtml();
+        } else if (pending) {
+          setTitle('继续付款');
+          body.innerHTML = detailHtml() + leftHtml() +
+            (amount <= 0 ? '' : methods.length
+              ? '<div class="ios-section-title">支付方式</div>' + payMethodsHtml(methods, selectedMethod, amount)
+              : '<div class="sl-co-tip is-warn">' + esc(methodsErr || '暂无可用支付方式，请联系客服') + '</div>');
+          footHtml = '<div style="display:flex;gap:10px">' +
+              '<button type="button" id="sl-pay-cancel" class="ios-btn ios-btn-gray" style="flex:1">取消订单</button>' +
+              '<button type="button" id="sl-pay-now" class="ios-btn ios-btn-primary" style="flex:2"' + (amount > 0 && !selectedMethod ? ' disabled' : '') + '>' +
+                (amount > 0 ? '付款 ' + money(amount + payFee(method(), amount)) : '确认开通') + '</button>' +
+            '</div>';
+        } else {
+          setTitle('订单详情');
+          body.innerHTML = detailHtml();
+        }
         if (footHtml) {
-          if (!foot) {
-            foot = document.createElement('div');
-            foot.className = 'ios-sheet-foot';
-            sheet.appendChild(foot);
-          }
+          if (!foot) { foot = document.createElement('div'); foot.className = 'ios-sheet-foot'; sheet.appendChild(foot); }
           foot.innerHTML = footHtml;
         } else if (foot) {
           foot.remove();
         }
-
-        body.querySelectorAll('[data-mid]').forEach(function (el) {
-          el.addEventListener('click', function () {
-            selectedMethod = Number(el.getAttribute('data-mid'));
-            renderOrderBody(root);
-          });
-        });
-
-        var backBtn = root.querySelector('#sl-pay-back');
-        if (backBtn) {
-          backBtn.addEventListener('click', function () {
-            if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
-            payResult = null;
-            renderOrderBody(root);
-          });
-        }
-
-        var refreshBtn = body.querySelector('#sl-pay-refresh');
-        if (refreshBtn) {
-          refreshBtn.addEventListener('click', function () {
-            refreshBtn.disabled = true;
-            refreshBtn.textContent = '正在查询...';
-            api('user/order/check?trade_no=' + encodeURIComponent(order.trade_no)).then(function (chk) {
-              if (chk.data === 3 || chk.data === 1) {
-                if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
-                toast('支付已确认！');
-                state.sub = null; state.orders = null;
-                closeSheet();
-                loadRouteData(state.route).then(render);
-              } else {
-                refreshBtn.disabled = false;
-                refreshBtn.textContent = '我已完成支付，刷新订单状态';
-                toast('暂未收到支付回调，如已付款请稍候再试');
-              }
-            }).catch(function (e) {
-              refreshBtn.disabled = false;
-              refreshBtn.textContent = '我已完成支付，刷新订单状态';
-              toast(e.message, true);
-            });
-          });
-        }
-
-        var cancelBtn = root.querySelector('#sl-pay-cancel');
-        if (cancelBtn) {
-          cancelBtn.addEventListener('click', function () {
-            if (cancelBtn.disabled) return;
-            confirmTap(cancelBtn, '再点一次确认取消', function () { runBusy(cancelBtn, '取消中...', function () { return api('user/order/cancel', { method: 'POST', body: { trade_no: order.trade_no } }).then(function () {
-              toast('订单已取消');
-              state.orders = null;
-              closeSheet();
-              if (state.route === 'order') loadRouteData('order').then(render);
-            }); }); });
-          });
-        }
-
-        var payBtn = root.querySelector('#sl-pay-now');
-        if (payBtn) {
-          payBtn.addEventListener('click', function () {
-            if (Number(order.total_amount) > 0 && !selectedMethod) {
-              toast('暂无可用支付方式', true);
-              return;
-            }
-            var payWin = openPayPlaceholder();
-            payBtn.disabled = true;
-            payBtn.textContent = '拉起支付中...';
-            api('user/order/checkout', {
-              method: 'POST',
-              body: { trade_no: order.trade_no, method: selectedMethod }
-            }).then(function (resPay) {
-              if (resPay.type === -1) {
-                closePayPlaceholder(payWin);
-                toast(order.period === 'traffic_pack' ? '支付成功，加油包已到账' : '支付成功，订阅已生效');
-                state.sub = null; state.orders = null;
-                closeSheet();
-                navigate('dashboard');
-                return;
-              }
-              if (resPay.type === 1 && resPay.data) {
-                // 网关付完不回跳：支付页开新标签，原订单页留着轮询 check，付完自动刷新提示。
-                // 占位页在点击时已同步打开；被拦截时 fallback 下面的「前往支付页面」按钮（真实点击链接不被拦）。
-                try { sessionStorage.setItem(PAYING_KEY, order.trade_no); } catch (e) {}
-                var opened = gotoPayWindow(payWin, resPay.data);
-                toast(opened ? '已打开支付页面，付款后本页自动确认' : '如未自动打开支付页面，请点击「前往支付页面」');
-              } else {
-                closePayPlaceholder(payWin);
-              }
-              payResult = resPay;
-              renderOrderBody(root);
-              if (state.pollTimer) clearInterval(state.pollTimer);
-              state.pollTimer = setInterval(function () {
-                api('user/order/check?trade_no=' + encodeURIComponent(order.trade_no)).then(function (chk) {
-                  if (chk.data === 3 || chk.data === 1) {
-                    clearInterval(state.pollTimer);
-                    state.pollTimer = null;
-                    toast('支付已确认！');
-                    state.sub = null; state.orders = null;
-                    closeSheet();
-                    loadRouteData(state.route).then(render);
-                  }
-                }).catch(function () {});
-              }, 3000);
-            }).catch(function (e) {
-              closePayPlaceholder(payWin);
-              payBtn.disabled = false;
-              payBtn.textContent = '立即支付';
-              toast(e.message, true);
-            });
-          });
-        }
+        bind();
       }
 
-      var backdrop = document.getElementById('sl-sheet-backdrop');
-      if (backdrop) renderOrderBody(backdrop);
+      function on(sel, fn) { var el = root.querySelector(sel); if (el) el.addEventListener('click', function () { fn(el); }); }
+      function bind() {
+        root.querySelectorAll('[data-mid]').forEach(function (el) {
+          el.addEventListener('click', function () {
+            selectedMethod = Number(el.getAttribute('data-mid'));
+            paint();
+            var cur = root.querySelector('[data-mid="' + selectedMethod + '"]');
+            if (cur) cur.focus({ preventScroll: true });
+          });
+        });
+        on('#sl-pay-back', function () { stopPoll(); payResult = null; paint(); });
+        on('#sl-pay-copy', function () { copyText(order.trade_no, '订单号已复制'); });
+        on('#sl-pay-refresh', function (btn) {
+          runBusy(btn, '正在查询...', function () {
+            return checkOnce().then(function (done) { if (!done) toast('暂时没收到付款结果，刚付完的话请等几秒再试', true); });
+          });
+        });
+        on('#sl-pay-cancel', function (btn) {
+          if (btn.disabled) return;
+          confirmTap(btn, '再点一次确认取消', function () {
+            runBusy(btn, '取消中...', function () {
+              return api('user/order/cancel', { method: 'POST', body: { trade_no: order.trade_no } }).then(function () {
+                toast('订单已取消');
+                clearPayingKey();
+                state.orders = null;
+                closeSheet();
+                // 商店页和订单页都会显示未付款订单
+                if (state.route === 'order' || state.route === 'plan') loadRouteData(state.route).then(render);
+              });
+            });
+          });
+        });
+        on('#sl-pay-now', function (btn) {
+          var m = method();
+          if (amount > 0 && !m) return;
+          var payWin = amount > 0 && !isQrMethod(m) ? openPayPlaceholder() : null;
+          runBusy(btn, '正在打开支付...', function () {
+            return launchCheckout(order.trade_no, m && m.id, payWin).then(function (r) {
+              if (!r || !alive()) return;
+              payResult = r;
+              paint();
+              startPoll();
+            });
+          });
+        });
+      }
+
+      paint();
+      if (payResult) startPoll();
     }).catch(function (e) {
       toast(e.message, true);
-      closeSheet();
+      if (alive()) closeSheet();
+    });
+  }
+
+  // 付款成功：告诉用户买到了什么、接下来怎么用
+  function openPaySuccessSheet(tradeNo) {
+    clearPayingKey();
+    state.orders = null;
+    openSheet('付款结果', '<div class="sl-muted" style="text-align:center;padding:24px">正在确认...</div>');
+    var root = document.getElementById('sl-sheet-backdrop');
+    var order = null;
+    var ready = false;   // 套餐已开通、订阅信息已刷新
+    var slow = false;
+    var tries = 0;
+    function alive() { return !!root && document.body.contains(root); }
+
+    function importHtml() {
+      var url = (state.sub && state.sub.subscribe_url) || '';
+      if (!url || planState() !== 'ok') return '';
+      var pf = userPlatform();
+      var ios = pf === 'ios';
+      var name = encodeURIComponent(siteTitle());
+      var href = ios
+        ? 'shadowrocket://add/sub://' + btoa(unescape(encodeURIComponent(url))) + '?remark=' + name
+        : 'clash://install-config?url=' + encodeURIComponent(url) + '&name=' + name;
+      return '<div class="ios-section-title">接下来，把线路装进客户端</div>' +
+        '<div class="ios-group sl-ps-next">' +
+          '<div class="ios-row no-inset"><div><b>导入到 ' + (ios ? 'Shadowrocket' : 'Clash Verge / FlClash') + '</b><small>' + (PLATFORM_NAME[pf] ? '你正在用 ' + PLATFORM_NAME[pf] : '点一下自动添加订阅') + '</small></div>' +
+            '<a class="ios-btn ios-btn-primary ios-btn-sm" id="sl-ps-import" href="' + esc(href) + '">导入</a></div>' +
+          '<div class="ios-row no-inset"><div><b>用别的客户端</b><small>扫码、复制链接、导出配置</small></div><button type="button" class="ios-btn ios-btn-gray ios-btn-sm" id="sl-ps-more">更多方式</button></div>' +
+          '<div class="ios-row no-inset"><div><b>还没装客户端</b><small>按教程下载安装</small></div><button type="button" class="ios-btn ios-btn-gray ios-btn-sm" id="sl-ps-guide">看教程</button></div>' +
+        '</div>';
+    }
+
+    function paint() {
+      if (!alive()) return;
+      var type = Number(order.type);
+      var pack = order.period === 'traffic_pack';
+      var reset = order.period === 'reset_price';
+      var renew = type === 2;
+      var title, sub, hint = '', next = '';
+      if (!ready) {
+        title = '付款成功，正在开通';
+        sub = slow ? '开通比平时慢一点，可以先离开，稍后在「我的订单」里查看' : '一般几秒内完成';
+      } else {
+        title = pack ? '加油包已到账' : reset ? '流量已重置' : renew ? '续费成功' : '开通成功';
+        sub = pack ? '已增加 ' + (Number(order.pack_gb) || 0) + ' GB 流量'
+          : reset ? '本期已用流量已清零'
+          : orderTitle(order) + ' · ' + (state.sub && state.sub.expired_at ? '有效期到 ' + fmtDate(state.sub.expired_at) : '长期有效');
+        if (pack || reset || renew) hint = '客户端里的订阅继续用，不用重新导入。';
+        else {
+          if (type === 3) hint = '之前导入过的话，在客户端里更新一次订阅，就能看到新套餐的线路。';
+          next = importHtml();
+        }
+      }
+      root.querySelector('.ios-sheet-body').innerHTML =
+        '<div class="sl-ps" role="status">' +
+          (ready ? '<div class="sl-rc-done-ico" aria-hidden="true">' + ICONS.check + '</div>' : '<div class="sl-ps-spin"><span class="sl-rc-spin" aria-hidden="true"></span></div>') +
+          '<h3>' + title + '</h3><p>' + esc(sub) + '</p>' + (hint ? '<p class="sl-ps-hint">' + hint + '</p>' : '') +
+        '</div>' + next;
+      var sheet = root.querySelector('.ios-sheet');
+      var foot = sheet.querySelector('.ios-sheet-foot');
+      if (!foot) { foot = document.createElement('div'); foot.className = 'ios-sheet-foot'; sheet.appendChild(foot); }
+      foot.innerHTML = '<div style="display:flex;gap:10px">' +
+          '<button type="button" id="sl-ps-order" class="ios-btn ios-btn-gray" style="flex:1">查看订单</button>' +
+          '<button type="button" id="sl-ps-home" class="ios-btn ' + (next ? 'ios-btn-tinted' : 'ios-btn-primary') + '" style="flex:1">回到首页</button>' +
+        '</div>';
+      root.querySelector('#sl-ps-order').addEventListener('click', function () { openOrderDetailSheet(tradeNo); });
+      root.querySelector('#sl-ps-home').addEventListener('click', function () { closeSheet(); if (state.route !== 'dashboard') navigate('dashboard'); });
+      var more = root.querySelector('#sl-ps-more');
+      if (more) more.addEventListener('click', openSubscribeSheet);
+      var guide = root.querySelector('#sl-ps-guide');
+      if (guide) guide.addEventListener('click', function () { closeSheet(); navigate('knowledge'); });
+    }
+
+    // 开通完成：刷新订阅和背后的页面。弹窗中途关掉也要刷新，免得页面还显示旧套餐
+    function opened() {
+      loadDashboardData(true).then(function () {
+        return loadRouteData(state.route).then(render);
+      }).catch(function () {}).then(function () { ready = true; paint(); });
+    }
+    function waitOpen() {
+      if (Number(order.status) !== 1) { opened(); return; }
+      paint();
+      setTimeout(function () {
+        api('user/order/check?trade_no=' + encodeURIComponent(tradeNo)).then(function (r) { order.status = r.data; }).catch(function () {}).then(function () {
+          tries++;
+          if (tries === 10) slow = true;
+          if (tries < 40 && (alive() || tries < 10)) waitOpen();
+        });
+      }, 2000);
+    }
+
+    api('user/order/detail?trade_no=' + encodeURIComponent(tradeNo)).then(function (r) {
+      order = r.data;
+      waitOpen();
+    }).catch(function () {
+      // 详情拿不到也别让用户以为没付成
+      toast('付款成功，订阅已更新');
+      if (alive()) closeSheet();
+      loadDashboardData(true).then(render).catch(function () {});
     });
   }
 
@@ -4062,6 +4358,13 @@
   function planTraffic(p) { return p.transfer_enable == null ? '不限流量' : esc(p.transfer_enable) + ' GB'; }
   function planSpeed(p) { return p.speed_limit ? esc(p.speed_limit) + ' Mbps' : '不限速'; }
   function planDevices(p) { return p.device_limit ? esc(p.device_limit) + ' 台设备' : '不限设备'; }
+  // 当前套餐没到期时后端不让换到流量更小的同类套餐（OrderService::setOrderType），卡片上直接说明，免得点进去才知道
+  function planIsDowngrade(p, period) {
+    var s = state.sub || {};
+    if (planState() !== 'ok' || !s.plan || String(s.plan_id) === String(p.id)) return false;
+    if (!s.expired_at !== (period === 'onetime_price')) return false;
+    return Number(p.transfer_enable) < Number(s.plan.transfer_enable);
+  }
   function isCurrentPlan(p) {
     var s = state.sub || {};
     return planState() !== 'none' && String(s.plan_id) === String(p.id);
@@ -4112,12 +4415,12 @@
   // 线路说明：工具栏下方一行实测背书卡片，点击看两种线路的区别
   function planLineNoteHtml(line) {
     var text = line === 'premium'
-      ? '实测平均延迟：香港 <b>46ms</b> · 洛杉矶 <b>190ms</b>（晚高峰更稳）'
-      : '常规国际线路更实惠；对晚高峰延迟敏感建议切至精品线路';
+      ? '实测延迟 香港 <b>46ms</b> · 洛杉矶 <b>190ms</b>'
+      : '价格更实惠，高峰期会出现明显卡顿';
     return '<div class="sl-line-note' + (line === 'premium' ? ' is-premium' : '') + '">' +
       '<span class="sl-line-note-ic" aria-hidden="true">' + ICONS.star + '</span>' +
       '<span class="sl-line-note-t">' + text + '</span>' +
-      '<button type="button" class="sl-line-note-go" data-line-diff aria-label="查看精品线路与普通线路的区别">查看区别 ›</button></div>';
+      '<button type="button" class="sl-line-note-go" data-line-diff aria-label="查看精品线路与普通线路的区别">区别 ›</button></div>';
   }
 
   // 精品线路 vs 普通线路：对比要点 + 两张实测延迟图（点图看大图）
@@ -4173,6 +4476,9 @@
     var curPlan = pst !== 'none' ? all.find(function (p) { return String(p.id) === String(s.plan_id); }) : null;
     var curRenewable = !!curPlan && subCanRenew(s) && !planSoldOut(curPlan);
 
+    // 名额充足时规模条放到套餐下面，把第一屏让给套餐；满员时仍放最上面
+    var capacityFull = capacityOn() && !!state.capacity.full;
+
     // 顶部：当前在用的套餐
     var curHtml = '';
     if (pst !== 'none' && s.plan) {
@@ -4219,10 +4525,12 @@
       feats = feats.slice(0, more ? 3 : 4);
       var btnText, btnCls;
       var capBlocked = !cur && capacityBuyBlocked();
+      var downgrade = planIsDowngrade(p, period);
       if (soldOut) { btnText = '已售罄'; btnCls = 'ios-btn-gray'; }
       else if (capBlocked) { btnText = '名额已满'; btnCls = 'sl-plan-btn-full'; }
-      else if (cur && subCanRenew(s)) { btnText = '续费此套餐'; btnCls = hot ? 'sl-plan-btn-hero' : 'ios-btn-primary'; }
-      else { btnText = '选择此套餐'; btnCls = hot ? 'sl-plan-btn-hero' : 'ios-btn-tinted'; }
+      else if (downgrade) { btnText = '到期后可换'; btnCls = 'sl-plan-btn-full'; }
+      else if (cur && subCanRenew(s)) { btnText = '续费'; btnCls = hot ? 'sl-plan-btn-hero' : 'ios-btn-primary'; }
+      else { btnText = '购买'; btnCls = hot ? 'sl-plan-btn-hero' : 'ios-btn-tinted'; }
       return '<div class="ios-card sl-plan-card' + (cur ? ' is-current' : '') + (hot ? ' is-hot' : '') + (premium ? ' is-premium' : '') + '">' +
         '<div class="sl-plan-top"><strong class="sl-plan-name">' + esc(p.name) + '</strong>' +
           (hot ? '<span class="ios-pill sl-plan-badge-hot">主推</span>' : '') +
@@ -4236,10 +4544,12 @@
           '<span><small>速率</small><b class="sl-tabular">' + planSpeed(p) + '</b></span>' +
           '<span><small>设备</small><b class="sl-tabular">' + planDevices(p) + '</b></span>' +
         '</div>' +
+        '<div class="sl-plan-mini"><span>' + planTraffic(p) + ' · ' + planSpeed(p) + ' · ' + planDevices(p) + '</span>' +
+          (feats.length ? '<button type="button" data-plan-detail="' + esc(p.id) + '">套餐说明 ›</button>' : '') + '</div>' +
         (feats.length ? '<ul class="sl-plan-feat">' + feats.map(function (f) {
           return '<li><i aria-hidden="true">' + ICONS.check + '</i><span>' + esc(f) + '</span></li>';
         }).join('') + (more ? '<li class="is-more"><button type="button" data-plan-detail="' + esc(p.id) + '">查看完整说明 ›</button></li>' : '') + '</ul>' : '') +
-        '<button type="button" data-buy-plan="' + esc(p.id) + '" class="ios-btn ' + btnCls + ' ios-btn-block sl-plan-buy"' + (soldOut || capBlocked ? ' disabled' : '') + '>' + btnText + '</button>' +
+        '<button type="button" data-buy-plan="' + esc(p.id) + '" class="ios-btn ' + btnCls + ' ios-btn-block sl-plan-buy"' + (soldOut || capBlocked || downgrade ? ' disabled' : '') + '>' + btnText + '</button>' +
       '</div>';
     }).join('');
 
@@ -4247,7 +4557,7 @@
       '<div class="sl-stack-col">' +
         '<div class="sl-plan-head"><h2 class="sl-view-title" style="margin:0;font-size:22px;font-weight:700">订阅商店</h2><div class="sl-muted" style="font-size:13px">付款后自动开通，可使用优惠码</div></div>' +
         pendingOrderBannerHtml() +
-        capacityStoreBannerHtml() +
+        (capacityFull ? capacityStoreBannerHtml() : '') +
         curHtml +
         ((line || tabs.length > 1) ? '<div class="sl-plan-filters">' +
           (line ? planLineBarHtml(line) : '') +
@@ -4261,6 +4571,7 @@
         (shown.length ? '<div class="sl-grid-3 sl-plan-grid">' + cards + '</div>' : '<div class="ios-card ios-card-pad sl-muted" style="text-align:center">' + (line ? '暂无' + (line === 'premium' ? '精品' : '普通') + '线路套餐' : '暂无可用订阅套餐') + '</div>') +
         (hidden > 0 && shown.length ? '<div class="sl-muted" style="text-align:center;font-size:12.5px">另有 ' + hidden + ' 个套餐没有' + esc(periodLabel(period)) + '，切换上方周期查看</div>' : '') +
         (list.length > 1 ? '<button type="button" class="sl-plan-compare-btn" id="sl-plan-compare">' + (line ? '对比全部' + (line === 'premium' ? '精品' : '普通') + '线路套餐' : '对比全部套餐') + ' ›</button>' : '') +
+        (capacityFull ? '' : capacityStoreBannerHtml()) +
         '<div class="sl-plan-trust"><span>' + ICONS.shield + '付款后自动开通</span><span>' + ICONS.shield + '支持优惠码</span><span>' + ICONS.shield + '有问题提工单</span></div>' +
       '</div>'
     );
@@ -4411,15 +4722,19 @@
     return (Array.isArray(state.orders) ? state.orders : []).filter(function (o) { return Number(o.status) === 0; });
   }
 
-  // 未支付订单提示条：套餐页顶部
+  // 未付款订单卡片：套餐页顶部
   function pendingOrderBannerHtml() {
     var pend = pendingOrderList();
     if (!pend.length) return '';
     var o = pend[0];
-    return '<div class="sl-sub-alert is-warn" role="status">' +
-      '<span class="sl-sub-alert-icon" aria-hidden="true">' + ICONS.receipt + '</span>' +
-      '<span class="sl-sub-alert-text">你有 ' + pend.length + ' 笔待支付订单：' + esc((o.plan && o.plan.name) || '订阅订单') + ' · ' + money(o.total_amount) + '</span>' +
-      '<button type="button" class="ios-btn ios-btn-sm sl-sub-alert-btn" data-order="' + esc(o.trade_no) + '">去支付</button>' +
+    var left = orderTimeLeft(o);
+    return '<div class="ios-card sl-pend" role="status">' +
+      '<div class="sl-pend-top"><b>有一笔订单还没付款</b>' + (left ? '<span class="ios-pill ios-pill-orange sl-tabular">还剩 ' + left + '</span>' : '') + '</div>' +
+      '<div class="sl-muted sl-tabular">' + esc(orderTitle(o)) + ' · ' + money(o.total_amount) + '</div>' +
+      '<div class="sl-pend-acts">' +
+        '<button type="button" class="ios-btn ios-btn-gray ios-btn-sm" data-order-cancel="' + esc(o.trade_no) + '">不要了</button>' +
+        '<button type="button" class="ios-btn ios-btn-primary ios-btn-sm" data-order-pay="' + esc(o.trade_no) + '">继续付款</button>' +
+      '</div>' +
     '</div>';
   }
 
@@ -8202,7 +8517,7 @@
       b.addEventListener('click', function () {
         var pid = Number(b.getAttribute('data-plan-detail'));
         var p = (state.plans || []).find(function (x) { return Number(x.id) === pid; });
-        if (p) { state.checkoutPeriod = state.planPeriod || null; openPlanCheckoutSheet(p); }
+        if (p) { state.checkoutPeriod = state.planPeriod || null; state.checkoutDetail = true; openPlanCheckoutSheet(p); }
       });
     });
     // 首页活动横滑条：右边还有没露出来的票券时加 has-more（电脑端淡出提示）
