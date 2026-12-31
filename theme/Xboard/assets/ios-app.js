@@ -801,7 +801,7 @@
         '<span class="sl-aib-icon" aria-hidden="true">' + ICONS.spark + '</span>' +
         '<span class="sl-aib-text"><b>星屿 API · GPT API</b>' +
           '<span>模型倍率0.1x，充值和订阅套餐都划算</span>' +
-          '<span class="sl-apib-tags"><i>¥10起充</i><i>订阅套餐¥19.9起</i></span>' +
+          '<span class="sl-apib-tags"><i>¥10起充</i><i>订阅套餐¥18.8起</i></span>' +
         '</span>' +
         '<span class="sl-aib-btn">一键登录直达</span>' +
       '</button>'
