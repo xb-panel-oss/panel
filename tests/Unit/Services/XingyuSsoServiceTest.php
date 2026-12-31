@@ -44,4 +44,17 @@ class XingyuSsoServiceTest extends TestCase
         $ticket = XingyuSsoService::sign($user, XingyuSsoService::MAIN_ISS, XingyuSsoService::AI_ISS);
         $this->assertNull(XingyuSsoService::verify($ticket . 'x', XingyuSsoService::MAIN_ISS, XingyuSsoService::AI_ISS));
     }
+
+    public function test_api_ticket_uses_isolated_secret(): void
+    {
+        config(['xingyu.api_sso_secret' => str_repeat('b', 48)]);
+        $user = new User(['email' => 'api@example.com']);
+        $user->id = 1004;
+        $url = XingyuSsoService::apiLoginUrl($user);
+        $this->assertNotNull($url);
+        $this->assertStringStartsWith('https://api.xingyu350.com/auth/bridge?ticket=', $url);
+        // 未配 API 密钥时拒绝签发，不回退星屿AI 密钥
+        config(['xingyu.api_sso_secret' => null]);
+        $this->assertNull(XingyuSsoService::apiLoginUrl($user));
+    }
 }

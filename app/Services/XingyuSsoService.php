@@ -10,18 +10,40 @@ use Illuminate\Support\Str;
  * 星屿双站账号互通票据：HS256 JWT，60 秒有效，nonce 单次使用。
  * 主商城 iss=xingyu350.com aud=ai.xingyu350.com；
  * AI 商城 iss=ai.xingyu350.com aud=xingyu350.com。
- * 共享密钥只放服务器 .env（XINGYU_SSO_SECRET），不进仓库。
+ * 星屿 API（sub2api）iss=xingyu350.com aud=api.xingyu350.com，
+ * 用独立密钥 XINGYU_API_SSO_SECRET，与星屿AI 密钥隔离。
+ * 共享密钥只放服务器 .env，不进仓库。
  */
 class XingyuSsoService
 {
     public const MAIN_ISS = 'xingyu350.com';
     public const AI_ISS = 'ai.xingyu350.com';
+    public const API_AUD = 'api.xingyu350.com';
     public const TTL = 60;
 
     public static function secret(): ?string
     {
         $s = config('xingyu.sso_secret');
         return is_string($s) && strlen($s) >= 32 ? $s : null;
+    }
+
+    /** 星屿 API 专用密钥，与星屿AI 的 XINGYU_SSO_SECRET 隔离，互不通用 */
+    public static function apiSecret(): ?string
+    {
+        $s = config('xingyu.api_sso_secret');
+        return is_string($s) && strlen($s) >= 32 ? $s : null;
+    }
+
+    public static function apiBaseUrl(): string
+    {
+        return rtrim((string) config('xingyu.api_url', 'https://api.xingyu350.com'), '/');
+    }
+
+    /** 已登录主商城用户 -> 跳星屿 API 兑换落地页的带票据 URL（路径待 sub2api 侧定稿） */
+    public static function apiLoginUrl(User $user): ?string
+    {
+        $ticket = self::sign($user, self::MAIN_ISS, self::API_AUD, self::apiSecret());
+        return $ticket ? self::apiBaseUrl() . '/auth/bridge?ticket=' . urlencode($ticket) : null;
     }
 
     public static function aiBaseUrl(): string
@@ -36,9 +58,10 @@ class XingyuSsoService
         return $ticket ? self::aiBaseUrl() . '/auth/xingyu/callback?ticket=' . urlencode($ticket) : null;
     }
 
-    public static function sign(User $user, string $iss, string $aud): ?string
+    /** $secret=false 用星屿AI 密钥；传字符串用指定密钥；传 null 表示未配置、直接拒绝（不回退旧密钥） */
+    public static function sign(User $user, string $iss, string $aud, string|false|null $secret = false): ?string
     {
-        $secret = self::secret();
+        $secret = $secret === false ? self::secret() : $secret;
         if (!$secret) {
             return null;
         }

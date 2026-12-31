@@ -663,6 +663,24 @@
     });
   }
 
+  var API_ORIGIN = 'https://api.xingyu350.com';
+  var apiOpening = false;
+  // 星屿 API 入口：登录着就换票据一键登录；换票据失败也打开 API 站首页，自己登录
+  function openApi() {
+    if (apiOpening) return;
+    apiOpening = true;
+    renderSsoWait('正在进入星屿 API…', '留在主站', function () { apiOpening = false; onRouteChange(); });
+    withTimeout(api('user/sso/apiUrl'), 6000).then(function (r) {
+      var url = r && r.data && r.data.url;
+      if (typeof url !== 'string' || url.indexOf(API_ORIGIN + '/') !== 0) throw new Error('星屿 API 暂时不可用');
+      location.replace(url);
+    }, function () {
+      apiOpening = false;
+      toast('星屿 API 暂时不可用，请稍后再试', true);
+      onRouteChange();
+    });
+  }
+
   var aiOpening = false;
   // 站内入口：登录着就带票据过去；换票据失败也照样打开 AI 站首页，只是要自己登录
   function openAi() { location.href = AI_SHOP_URL; }
@@ -5621,6 +5639,7 @@
 
         '<div><div class="ios-section-title">常用</div><div class="ios-group">' +
           profileRow('data-ai-go', 'var(--ios-accent)', ICONS.spark, '星屿AI', '<span class="sl-row-val">去看看</span>') +
+          profileRow('data-api-go', 'var(--ios-accent)', ICONS.spark, '星屿 API', '<span class="sl-row-val">一键登录</span>') +
           profileRow('data-nav="order"', 'var(--ios-accent)', ICONS.receipt, '我的订单', pendingCount ? '<span class="sl-row-val is-warn">' + pendingCount + ' 笔待支付</span>' : '') +
           profileRow('data-nav="activity"', '#b8533b', ICONS.star, '活动中心', activityList().some(function (a) { return activityStatus(a) === 'ongoing'; }) ? '<span class="sl-row-val">' + activityList().filter(function (a) { return activityStatus(a) === 'ongoing'; }).length + ' 个进行中</span>' : '') +
           profileRow('data-nav="invite"', 'var(--ios-green)', ICONS.gift, '邀请返佣与提现') +
@@ -8726,6 +8745,7 @@
     var giftBtn = document.getElementById('sl-gift-btn');
     if (giftBtn) giftBtn.addEventListener('click', openGiftCardSheet);
     document.querySelectorAll('[data-ai-go]').forEach(function (el) { el.addEventListener('click', openAi); });
+    document.querySelectorAll('[data-api-go]').forEach(function (el) { el.addEventListener('click', openApi); });
     var tgBtn = document.getElementById('sl-tg-btn');
     if (tgBtn) tgBtn.addEventListener('click', openTelegramSheet);
     document.querySelectorAll('[data-theme-mode]').forEach(function (b) {

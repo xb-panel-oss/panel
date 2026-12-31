@@ -20,6 +20,23 @@ use Illuminate\Support\Str;
 /** 星屿AI 商城账号互通：签票跳 AI、验 AI 票据回调登录主商城。 */
 class SsoController extends Controller
 {
+    /** 已登录用户拿跳星屿 API 的带票据 URL（60 秒、单次，独立密钥） */
+    public function apiUrl(Request $request)
+    {
+        $user = $request->user();
+        if (!$user) {
+            return response()->json(['message' => 'unauthorized'], 401);
+        }
+        if ($user->banned) {
+            return response()->json(['message' => __('Your account has been suspended')], 403);
+        }
+        $url = XingyuSsoService::apiLoginUrl($user);
+        if (!$url) {
+            return response()->json(['message' => 'sso not configured'], 503);
+        }
+        return $this->success(['url' => $url]);
+    }
+
     /** 已登录用户拿跳 AI 商城的带票据 URL（60 秒、单次） */
     public function aiUrl(Request $request)
     {

@@ -43,6 +43,7 @@ class UserRoute
             $router->get('/getStat', [UserController::class, 'getStat']);
             $router->get('/checkLogin', [UserController::class, 'checkLogin']);
             $router->get('/sso/aiUrl', [SsoController::class, 'aiUrl']);
+            $router->get('/sso/apiUrl', [SsoController::class, 'apiUrl']);
             $router->post('/transfer', [UserController::class, 'transfer']);
             $router->post('/getQuickLoginUrl', [UserController::class, 'getQuickLoginUrl']);
             $router->get('/getActiveSession', [UserController::class, 'getActiveSession']);
