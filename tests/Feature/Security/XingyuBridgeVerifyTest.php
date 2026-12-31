@@ -45,9 +45,8 @@ class XingyuBridgeVerifyTest extends TestCase
     private function makeUser(string $email, string $password = 'password1', array $attrs = []): User
     {
         $user = app(UserService::class)->createUser(['email' => $email, 'password' => $password]);
-        if ($attrs) {
-            $user->forceFill($attrs)->save();
-        }
+        // 测试库首个用户会被 createUser 设为管理员，默认降回普通用户（attrs 可覆盖）
+        $user->forceFill(array_merge(['is_admin' => 0, 'is_staff' => 0], $attrs))->save();
         return $user;
     }
 
