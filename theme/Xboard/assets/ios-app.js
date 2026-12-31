@@ -1043,32 +1043,64 @@
     if (window.scrollTo) window.scrollTo(0, y);
   }
 
-  /* ---- 软键盘：弹窗跟随可视区域（visualViewport），输入框获得焦点时滚到可见位置 ---- */
+  /* ---- 弹窗和软键盘 ----
+     平时弹窗只靠 CSS 贴住屏幕四边：iOS 上工具栏收放后 visualViewport 可能还是旧值，用它定高会在底部空出一截。
+     只有键盘真的弹出来时，才按可视区域把弹窗收到键盘上方，并让输入框留在可见位置 ---- */
   var sheetVV = null;
+  function isTextField(el) {
+    return !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|range|file|color)$/i.test(el.type)));
+  }
   function bindSheetViewport(backdrop) {
     unbindSheetViewport();
     var vv = window.visualViewport;
-    var fit = function () {
+    var kb = false, full = 0, poll = null, timers = [];
+    function showInput() {
+      var t = document.activeElement;
+      var box = t && t.closest && t.closest('.ios-sheet-body');
+      if (!box) return;
+      // 只滚弹窗里的内容，不用 scrollIntoView：它会连整个页面一起推走
+      var a = t.getBoundingClientRect(), b = box.getBoundingClientRect();
+      if (a.top < b.top + 12 || a.bottom > b.bottom - 12) box.scrollTop += a.top - b.top - Math.max(12, (b.height - a.height) / 3);
+    }
+    function fit() {
       if (!vv) return;
-      backdrop.style.top = vv.offsetTop + 'px';
-      backdrop.style.bottom = 'auto';
-      backdrop.style.height = vv.height + 'px';
-    };
-    var onFocus = function (e) {
-      var t = e.target;
-      if (!t || !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-      setTimeout(function () {
-        if (!document.body.contains(t)) return;
-        try { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (err) { t.scrollIntoView(); }
-      }, 300);
-    };
+      var t = document.activeElement;
+      var typing = isTextField(t) && backdrop.contains(t) && !(vv.scale > 1.05);
+      if (!kb) full = Math.max(backdrop.offsetHeight, document.documentElement.clientHeight);
+      var on = typing && full - vv.height > 120;
+      if (on) {
+        backdrop.style.top = vv.offsetTop + 'px';
+        backdrop.style.bottom = 'auto';
+        backdrop.style.height = vv.height + 'px';
+      }
+      if (on === kb) return;
+      kb = on;
+      backdrop.classList.toggle('is-kb', on);
+      if (on) {
+        showInput();
+        // 有的 iOS 浏览器收键盘、收工具栏时不发 resize，键盘开着期间自己盯着
+        poll = setInterval(fit, 250);
+      } else {
+        clearInterval(poll);
+        backdrop.style.top = backdrop.style.bottom = backdrop.style.height = '';
+        // 键盘把页面顶上去了，收起后不会自己回来
+        if (lockedScrollY !== null && window.pageYOffset && window.scrollTo) window.scrollTo(0, 0);
+      }
+    }
+    function later(list) { list.forEach(function (ms) { timers.push(setTimeout(function () { fit(); if (kb) showInput(); }, ms)); }); }
+    function onFocus(e) { if (isTextField(e.target)) later([60, 200, 400, 700]); }
+    function onBlur() { later([60, 350]); }
     backdrop.addEventListener('focusin', onFocus);
-    if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit(); }
-    sheetVV = { vv: vv, fit: fit };
+    backdrop.addEventListener('focusout', onBlur);
+    if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+    sheetVV = function () {
+      if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); }
+      clearInterval(poll);
+      timers.forEach(clearTimeout);
+    };
   }
   function unbindSheetViewport() {
-    if (!sheetVV) return;
-    if (sheetVV.vv) { sheetVV.vv.removeEventListener('resize', sheetVV.fit); sheetVV.vv.removeEventListener('scroll', sheetVV.fit); }
+    if (sheetVV) sheetVV();
     sheetVV = null;
   }
 
@@ -1905,18 +1937,17 @@
   function isQrMethod(m) { return !!m && (m.payment === 'AlipayF2f' || m.payment === 'Zhiyishou'); }
 
   function payMethodsHtml(methods, selected, cents) {
-    return '<div class="ios-group sl-pay-list" role="radiogroup" aria-label="支付方式">' + methods.map(function (m) {
+    return '<div class="sl-pay-list" role="radiogroup" aria-label="支付方式">' + methods.map(function (m) {
       var over = payOverLimit(m, cents);
       var active = !over && m.id === selected;
       var fee = [];
       if (Number(m.handling_fee_percent) > 0) fee.push(Number(m.handling_fee_percent) + '%');
       if (Number(m.handling_fee_fixed) > 0) fee.push(money(m.handling_fee_fixed));
-      var sub = over ? '单笔限额 ' + money(m.max_amount) : fee.length ? '手续费 ' + fee.join(' + ') : '';
-      return '<button type="button" role="radio" aria-checked="' + active + '" class="ios-row sl-pay-item' + (active ? ' sl-pay-row-active' : '') + '" data-mid="' + esc(m.id) + '"' + (over ? ' disabled' : '') + '>' +
+      var sub = over ? '限额 ' + money(m.max_amount) : fee.length ? '手续费 ' + fee.join(' + ') : '';
+      return '<button type="button" role="radio" aria-checked="' + active + '" class="sl-pay-item' + (active ? ' is-on' : '') + '" data-mid="' + esc(m.id) + '"' + (over ? ' disabled' : '') + '>' +
           renderPaymentIcon(m.icon) +
           '<span class="sl-pay-name">' + esc(m.name) + '</span>' +
           (sub ? '<small>' + esc(sub) + '</small>' : '') +
-          '<span class="sl-pay-dot' + (active ? ' is-on' : '') + '" aria-hidden="true">' + ICONS.check + '</span>' +
         '</button>';
     }).join('') + '</div>';
   }
@@ -2188,7 +2219,7 @@
       return (
         '<div class="ios-card sl-co-plan">' +
           '<div class="sl-co-plan-row">' +
-            '<div><strong>' + esc(plan.name) + '</strong>' + (isPremiumPlan(plan) ? '<span class="ios-pill sl-pill-premium">精品线路</span>' : '') + '</div>' +
+            '<div><strong>' + esc(plan.name) + '</strong>' + (isPremiumPlan(plan) && plan.name.indexOf('精品') < 0 ? '<span class="ios-pill sl-pill-premium">精品线路</span>' : '') + '</div>' +
             '<button type="button" class="sl-co-link" id="sl-co-change">换套餐</button>' +
           '</div>' +
           (plan.content ?
@@ -2214,7 +2245,7 @@
           }).join('') +
         '</div>' +
         (quote && Number(quote.type) === 3 ?
-          '<div class="sl-co-tip">' + (Number(quote.surplus_amount) > 0 ? '升级换套餐，旧套餐没用完的部分已抵扣 <b>' + money(quote.surplus_amount) + '</b>（最多抵新套餐价的一半）。' : '升级换套餐，当前套餐没有可抵扣的剩余价值。') + '付款后立即换成新套餐，有效期从今天重新算。</div>' : '') +
+          '<div class="sl-co-tip">' + (Number(quote.surplus_amount) > 0 ? '旧套餐已抵 <b>' + money(quote.surplus_amount) + '</b>（最多抵一半）。' : '当前套餐没有可抵扣的剩余价值。') + '付款后马上换成新套餐，有效期从今天重新算。</div>' : '') +
         buildCouponHtml() +
         (userBal > 0 && !quote ? '<div class="sl-co-tip">账户余额 ' + money(userBal) + ' 会自动抵扣</div>' : '') +
         buildMethodsHtml()
@@ -2232,10 +2263,10 @@
         (quoteErr ? '<div class="sl-quote-warn">' + ICONS.alert + '<span>' + esc(quoteErr) + '</span></div>' : agreeRowHtml(noticeText, agreed)) +
         '<div class="sl-co-foot">' +
           '<div>' +
-            '<div class="sl-muted" style="font-size:11.5px">' + (quote ? '应付' : '预估') + (fee > 0 ? '（含手续费 ' + money(fee) + '）' : '金额') + '</div>' +
-            '<div class="sl-co-total"><strong class="sl-tabular">' + money(cents + fee) + '</strong>' +
+            '<div class="sl-co-total"><strong class="sl-tabular" aria-label="应付 ' + money(cents + fee) + '">' + money(cents + fee) + '</strong>' +
               (cents < base ? '<del class="sl-muted sl-tabular">' + money(base) + '</del>' : '') + '</div>' +
-            (detail ? '<div class="sl-quote-detail sl-tabular">' + esc(detail) + '</div>' : '') +
+            '<div class="sl-quote-detail sl-tabular">' + (detail ? esc(detail) : '') + (detail && fee > 0 ? ' · ' : '') +
+              (fee > 0 ? '<span class="sl-muted">含手续费 ' + money(fee) + '</span>' : detail ? '' : '<span class="sl-muted">' + (quote ? '应付金额' : '预估金额') + '</span>') + '</div>' +
           '</div>' +
           '<button type="button" id="sl-order-submit" class="ios-btn ios-btn-primary"' + (blocked || paying ? ' disabled' : '') + '>' +
             (paying ? '正在下单…' : blocked ? '暂不可购买' : quote && cents <= 0 ? '确认开通' : methodsFailed ? '下一步' : '立即付款') + '</button>' +
@@ -2323,7 +2354,7 @@
       var couponInp = root.querySelector('#sl-coupon-input');
       if (couponInp) {
         couponInp.addEventListener('keydown', function (ev) {
-          if (ev.key === 'Enter') { ev.preventDefault(); verifyCoupon(couponInp.value.trim()); }
+          if (ev.key === 'Enter') { ev.preventDefault(); couponInp.blur(); verifyCoupon(couponInp.value.trim()); }
         });
         // 改了码就把上一次的失败提示收起来，免得红框一直挂着
         couponInp.addEventListener('input', function () {
@@ -2338,7 +2369,10 @@
       var couponBtn = root.querySelector('#sl-coupon-btn');
       if (couponBtn) {
         couponBtn.addEventListener('click', function () {
-          verifyCoupon(root.querySelector('#sl-coupon-input').value.trim());
+          // 先收起键盘，让他看到验证结果和新价格
+          var inp = root.querySelector('#sl-coupon-input');
+          inp.blur();
+          verifyCoupon(inp.value.trim());
         });
       }
       root.querySelectorAll('[data-coupon-alt]').forEach(function (b) {

@@ -926,8 +926,6 @@ body.sl-sheet-open .woot--bubble-holder {
   .ios-sheet,
   .ios-sheet.ios-sheet-wide {
     max-width: 100%;
-    border-radius: 24px 24px 0 0;
-    max-height: 88vh;
   }
 }
 @keyframes iosSheetIn {
@@ -3346,16 +3344,14 @@ html.dark .sl-tgp-text code, html.dark .sl-tgp-btn.is-ghost, html.dark .sl-tgp-n
 .sl-co-tip { margin: 0 4px 14px; font-size: 12.5px; line-height: 1.55; color: var(--ios-muted); }
 .sl-co-tip b { color: var(--ios-green); }
 .sl-co-tip.is-warn { color: var(--ios-orange); }
-.sl-pay-item { width: 100%; min-height: 50px; border: 0; background: none; color: var(--ios-text); font: inherit; text-align: left; cursor: pointer; }
-.sl-pay-item.sl-pay-row-active { background: var(--ios-accent-soft); }
-.sl-pay-item:disabled { cursor: not-allowed; opacity: 0.55; }
-.sl-pay-item:focus-visible, .sl-co-link:focus-visible, .sl-co-coupon:focus-visible { outline: 2px solid var(--ios-accent); outline-offset: -2px; }
-.sl-pay-name { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sl-pay-item small { flex: none; font-size: 12px; color: var(--ios-muted); }
-.sl-pay-dot { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--sl-border-strong); color: transparent; }
-.sl-pay-dot.is-on { background: var(--ios-accent); box-shadow: none; color: var(--sl-btn-primary-fg); }
-.sl-pay-dot svg { width: 12px; height: 12px; stroke-width: 3; }
-.sl-agree { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 8px; border-radius: 10px; font-size: 12.5px; color: var(--ios-muted); }
+.sl-pay-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); gap: 8px; }
+.sl-pay-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 66px; padding: 9px 6px; border: 1px solid var(--ios-line); border-radius: 14px; background: var(--ios-surface); color: var(--ios-text); font: inherit; text-align: center; cursor: pointer; }
+.sl-pay-item.is-on, .sl-co-periods .sl-period-pill.is-active { border-color: var(--ios-accent); background: var(--ios-surface); box-shadow: inset 0 0 0 1px var(--ios-accent); }
+.sl-pay-item:disabled { cursor: not-allowed; opacity: 0.5; }
+.sl-pay-item:focus-visible, .sl-co-link:focus-visible, .sl-co-coupon:focus-visible { outline: 2px solid var(--ios-accent); outline-offset: 2px; }
+.sl-pay-name { max-width: 100%; font-size: 13px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.sl-pay-item small { font-size: 11px; color: var(--ios-muted); }
+.sl-agree { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -6px 0 4px; border-radius: 10px; font-size: 12.5px; color: var(--ios-muted); }
 .sl-agree-l { position: relative; display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
 .sl-agree-l b { color: var(--ios-text); }
 .sl-agree-l input { position: absolute; opacity: 0; width: 20px; height: 20px; margin: 0; }
@@ -3369,6 +3365,7 @@ html.dark .sl-tgp-text code, html.dark .sl-tgp-btn.is-ghost, html.dark .sl-tgp-n
 .sl-co-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .sl-co-foot > div { min-width: 0; text-align: left; }
 .sl-co-foot .ios-btn { flex: 1; max-width: 220px; min-height: 48px; }
+.sl-co-foot .sl-quote-detail { white-space: normal; }
 .sl-co-total { display: flex; align-items: baseline; gap: 6px; }
 .sl-co-total strong { font-size: 24px; font-weight: 800; color: var(--ios-accent); }
 .sl-co-total del { font-size: 13px; }
@@ -3439,4 +3436,25 @@ html.dark .sl-tgp-text code, html.dark .sl-tgp-btn.is-ghost, html.dark .sl-tgp-n
   .sl-plan-card.is-hot .sl-plan-mini button { color: var(--sl-hero-badge-fg); }
   .sl-line-note { flex-wrap: nowrap; padding: 8px 12px; font-size: 12.5px; }
   .sl-line-note-t { flex: 1; min-width: 0; }
+}
+
+/* ---------- 手机弹窗：贴住屏幕底边、跟随键盘（全站弹窗共用） ----------
+   高度用百分比跟着遮罩走，不用 vh：手机浏览器工具栏收放、键盘弹出时 vh 都不变 */
+@media (max-width: 767px) {
+  .ios-sheet-backdrop { padding: calc(env(safe-area-inset-top, 0px) + 20px) 0 0; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  /* 遮罩和弹窗底色都往屏幕外多铺一截：浏览器报的高度偏小时，下面也不会露出背后的页面 */
+  .ios-sheet-backdrop::before { content: ""; position: absolute; z-index: -1; inset: -60vh 0; background: rgba(0, 0, 0, 0.5); }
+  .ios-sheet-backdrop::after { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 60vh; background: var(--ios-bg); }
+  .ios-sheet-backdrop:has(.ios-sheet-foot)::after { background: var(--ios-surface); }
+  .ios-sheet, .ios-sheet.ios-sheet-wide { max-height: 100%; border-radius: 22px 22px 0 0; box-shadow: none; }
+  .ios-sheet-head { padding: 17px 16px 10px; }
+  .ios-sheet-body { padding: 14px 16px 18px; }
+  .ios-sheet-foot { padding: 12px 16px max(14px, env(safe-area-inset-bottom, 0px)); background: var(--ios-surface); }
+  /* 键盘弹出时地方只剩一半：收紧上下留白，收银台先收起付款栏，专心填码 */
+  .ios-sheet-backdrop.is-kb { padding-top: 8px; }
+  .is-kb .ios-sheet-head { padding-bottom: 8px; }
+  .is-kb .ios-sheet-body { padding-bottom: 12px; }
+  .is-kb .ios-sheet-foot { padding-top: 8px; padding-bottom: 8px; }
+  .is-kb .ios-sheet-foot:has(.sl-co-foot) { display: none; }
+  .ios-sheet-backdrop.is-kb:has(.sl-co-foot)::after { background: var(--ios-bg); }
 }

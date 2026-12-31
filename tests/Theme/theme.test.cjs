@@ -482,6 +482,44 @@ test('new amount after cancelling the old order needs a second confirmation', as
   } finally { dom.window.close(); }
 });
 
+test('mobile sheets stick to the screen edge and only follow the visual viewport while the keyboard is open', async () => {
+  // iOS 浏览器收起工具栏后 visualViewport 可能还是旧高度：平时不能拿它定弹窗高度，否则底部空一截
+  const { dom } = await mountSpa('#/plan/1', checkoutMocks());
+  try {
+    const win = dom.window;
+    const doc = win.document;
+    await tick();
+    Object.defineProperty(doc.documentElement, 'clientHeight', { value: 765, configurable: true });
+    const vv = new win.EventTarget();
+    Object.assign(vv, { height: 675, offsetTop: 0, scale: 1 });
+    win.visualViewport = vv;
+    const emit = props => { Object.assign(vv, props); vv.dispatchEvent(new win.Event('resize')); };
+    // 重新打开一次，让弹窗绑定到假的 visualViewport
+    doc.getElementById('sl-sheet-close').click();
+    await tick();
+    win.location.hash = '#/plan';
+    await tick();
+    win.location.hash = '#/plan/1';
+    await tick(80);
+    const backdrop = doc.getElementById('sl-sheet-backdrop');
+    emit({ height: 675 });
+    assert.equal(backdrop.style.height, '', 'stale toolbar height must not size the sheet');
+
+    doc.getElementById('sl-coupon-open').click();
+    emit({ height: 365, offsetTop: 310 });
+    assert.equal(backdrop.style.height, '365px');
+    assert.equal(backdrop.style.top, '310px');
+    assert.ok(backdrop.classList.contains('is-kb'));
+
+    // 键盘收起后浏览器常留下不归零的 offsetTop，也要完全还原
+    doc.activeElement.blur();
+    emit({ height: 675, offsetTop: 24 });
+    assert.equal(backdrop.style.height, '');
+    assert.equal(backdrop.style.top, '');
+    assert.ok(!backdrop.classList.contains('is-kb'));
+  } finally { dom.window.close(); }
+});
+
 test('liquid glass dock persists across route changes without resetting lens to left', async () => {
   const { dom } = await mountSpa('#/node', {
     'user/server/fetch': [],
