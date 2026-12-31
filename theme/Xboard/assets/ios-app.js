@@ -799,6 +799,19 @@
   }
 
   }
+  // 星屿 API 引流横幅：点击走 data-api-go 一键登录（openApi 换票据直达）
+  function renderHomeApi() {
+    return (
+      '<button type="button" class="sl-aib sl-apib" data-api-go>' +
+        '<span class="sl-aib-icon" aria-hidden="true">' + ICONS.spark + '</span>' +
+        '<span class="sl-aib-text"><b>星屿 API · GPT API</b>' +
+          '<span>模型倍率0.1x，充值和订阅套餐都划算</span>' +
+          '<span class="sl-apib-tags"><i>¥10起充</i><i>订阅套餐¥19.9起</i></span>' +
+        '</span>' +
+        '<span class="sl-aib-btn">一键登录直达</span>' +
+      '</button>'
+    );
+  }
   function renderHomeAi() {
     return (
       '<button type="button" class="sl-aib" data-ai-go>' +
@@ -4095,7 +4108,7 @@
         '</div>';
     }
 
-    var activityHtml = renderHomeAi() + renderHomeCampaign() + renderHomeTgPromo() + renderHomeActivities();
+    var activityHtml = renderHomeApi() + renderHomeAi() + renderHomeCampaign() + renderHomeTgPromo() + renderHomeActivities();
     if (pst === 'none') return renderOnboarding(noticeHtml + activityHtml);
 
     return (
