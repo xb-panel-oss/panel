@@ -621,7 +621,6 @@
    */
   var MAIN_HOST = 'xingyu350.com';
   var AI_ORIGIN = 'https://ai.xingyu350.com';
-  var AI_SHOP_URL = 'https://www.16688.com.cn/shop/S107446';
   var SSO_PENDING_KEY = 'SL_SSO_PENDING';   // sessionStorage：登录后要继续去的 AI 站路径，10 分钟有效
   var SSO_TRIED_KEY = 'SL_SSO_TRIED';       // sessionStorage：本标签页已试过自动登录，防循环
   var SSO_BACK_KEY = 'SL_SSO_BACK';         // sessionStorage：自动登录前想看的页面
@@ -680,10 +679,6 @@
       onRouteChange();
     });
   }
-
-  var aiOpening = false;
-  // 站内入口：登录着就带票据过去；换票据失败也照样打开 AI 站首页，只是要自己登录
-  function openAi() { location.href = AI_SHOP_URL; }
 
   // 跳转途中的过渡页。始终留一个「不等了」的按钮，对方打不开时不会卡住
   function renderSsoWait(text, skipText, onSkip) {
@@ -809,15 +804,6 @@
           '<span class="sl-apib-tags"><i>¥10起充</i><i>订阅套餐¥19.9起</i></span>' +
         '</span>' +
         '<span class="sl-aib-btn">一键登录直达</span>' +
-      '</button>'
-    );
-  }
-  function renderHomeAi() {
-    return (
-      '<button type="button" class="sl-aib" data-ai-go>' +
-        '<span class="sl-aib-icon" aria-hidden="true">' + ICONS.spark + '</span>' +
-        '<span class="sl-aib-text"><b>星屿AI · ChatGPT 会员卡密</b><span>ChatGPT / Gemini 会员卡密</span></span>' +
-        '<span class="sl-aib-btn">去看看</span>' +
       '</button>'
     );
   }
@@ -3878,8 +3864,6 @@
           '</form>' +
           (mode === 'login' ? '<p class="sl-auth-foot">还没有账号？<button type="button" data-auth-nav="register">免费注册</button></p>'
             : (mode === 'register' && stepIdx === 0 ? '<p class="sl-auth-foot">已有账号？<button type="button" data-auth-nav="login">直接登录</button></p>' : '')) +
-          (stepIdx === 0 && mode !== 'reset'
-            ? '<a class="sl-auth-ai" href="' + AI_SHOP_URL + '">' + ICONS.spark + '<span><b>星屿AI</b> · ChatGPT 会员卡密</span><i aria-hidden="true">›</i></a>' : '') +
         '</div>' +
       '</div>'
     );
@@ -4108,7 +4092,7 @@
         '</div>';
     }
 
-    var activityHtml = renderHomeApi() + renderHomeAi() + renderHomeCampaign() + renderHomeTgPromo() + renderHomeActivities();
+    var activityHtml = renderHomeApi() + renderHomeCampaign() + renderHomeTgPromo() + renderHomeActivities();
     if (pst === 'none') return renderOnboarding(noticeHtml + activityHtml);
 
     return (
@@ -5651,7 +5635,6 @@
         '</div>' +
 
         '<div><div class="ios-section-title">常用</div><div class="ios-group">' +
-          profileRow('data-ai-go', 'var(--ios-accent)', ICONS.spark, '星屿AI', '<span class="sl-row-val">去看看</span>') +
           profileRow('data-api-go', 'var(--ios-accent)', ICONS.spark, '星屿 API', '<span class="sl-row-val">一键登录</span>') +
           profileRow('data-nav="order"', 'var(--ios-accent)', ICONS.receipt, '我的订单', pendingCount ? '<span class="sl-row-val is-warn">' + pendingCount + ' 笔待支付</span>' : '') +
           profileRow('data-nav="activity"', '#b8533b', ICONS.star, '活动中心', activityList().some(function (a) { return activityStatus(a) === 'ongoing'; }) ? '<span class="sl-row-val">' + activityList().filter(function (a) { return activityStatus(a) === 'ongoing'; }).length + ' 个进行中</span>' : '') +
@@ -7967,7 +7950,6 @@
             navItem('dashboard', '仪表盘', 'home') +
             navItem('activity', '活动中心', 'star') +
             navItem('knowledge', '使用文档', 'book') +
-            '<button type="button" class="sl-nav-item" data-ai-go>' + ICONS.spark + '<span>星屿AI</span><span class="ios-pill ios-pill-blue sl-nav-tag">ChatGPT 会员</span></button>' +
             '<div class="sl-nav-group">订阅与节点</div>' +
             navItem('plan', '购买订阅', 'bag') +
             navItem('node', '节点状态', 'globe', onlineNodes != null ? onlineNodes + ' 在线' : null) +
@@ -8757,7 +8739,6 @@
     });
     var giftBtn = document.getElementById('sl-gift-btn');
     if (giftBtn) giftBtn.addEventListener('click', openGiftCardSheet);
-    document.querySelectorAll('[data-ai-go]').forEach(function (el) { el.addEventListener('click', openAi); });
     document.querySelectorAll('[data-api-go]').forEach(function (el) { el.addEventListener('click', openApi); });
     var tgBtn = document.getElementById('sl-tg-btn');
     if (tgBtn) tgBtn.addEventListener('click', openTelegramSheet);
