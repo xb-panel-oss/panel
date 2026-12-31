@@ -80,7 +80,7 @@ class XingyuBridgeService
     public static function verifyPassword(string $email, string $password, string $ip): array
     {
         $email = User::normalizeEmail($email);
-        $limitEnabled = (int) admin_setting('password_limit_enable', true);
+        $limitEnabled = (bool) (int) admin_setting('password_limit_enable', true);
         $limitCount = (int) admin_setting('password_limit_count', 5);
         $limitExpire = 60 * (int) admin_setting('password_limit_expire', 60);
         $emailKey = CacheKey::get('PASSWORD_ERROR_LIMIT', $email);
