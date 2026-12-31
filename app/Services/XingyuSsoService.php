@@ -73,6 +73,8 @@ class XingyuSsoService
             'sub' => (string) $user->id,
             'uid' => (int) $user->id,
             'email' => User::normalizeEmail((string) $user->email),
+            // 第二期补带：商城无 email_verified 列，注册邮箱验证开启时账号邮箱即已验证
+            'email_verified' => XingyuBridgeService::emailVerified(),
             'iat' => $now,
             'exp' => $now + self::TTL,
             'nonce' => Str::random(32),
