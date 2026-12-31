@@ -23,8 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       redis:
-        # 用 AWS 公共镜像库的官方 redis 镜像，避开 Docker Hub 拉取限流/认证故障
-        image: public.ecr.aws/docker/library/redis:7-alpine
+        # 走 Google 的 Docker Hub 镜像站（和 docker-publish 一致）：AWS 公共镜像库会报 Data limit exceeded
+        image: mirror.gcr.io/library/redis:7-alpine
         ports:
           - 6379:6379
         options: >-
