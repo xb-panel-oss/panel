@@ -905,55 +905,10 @@ class Plugin extends AbstractPlugin
     if ($telegramId <= 0 || ($msg->from_is_bot ?? false)) {
       return false;
     }
+    // 内测领取已下线：不再发放 beta Key，统一回复正式上线文案
     $isPrivate = (bool) ($msg->is_private ?? true);
-    $reply = function (string $text) use ($msg, $isPrivate) {
-      $replyTo = $isPrivate ? null : ((int) ($msg->message_id ?? 0) ?: null);
-      $this->telegramService->sendMessage((int) $msg->chat_id, $text, '', $replyTo);
-    };
-
-    if (!$isPrivate) {
-      // 只在指定群里引导，别的群不接话；Key 绝不发到群里
-      $groupId = $claim->groupId();
-      if ($groupId !== null && (int) $msg->chat_id !== $groupId) {
-        return false;
-      }
-      $reply('🔑 内测 API 请私聊 @' . TelegramGroupGuard::BOT_USERNAME . ' 发送「' . $claim->keyword() . '」领取，Key 只私聊发，不要在群里发。');
-      return true;
-    }
-
-    // 冷却：同一人 20 秒内重复发只处理第一条
-    if (!Cache::add("tg_api_claim_cd:{$telegramId}", 1, TelegramApiClaimService::COOLDOWN_SECONDS)) {
-      return true;
-    }
-
-    $groupId = $claim->groupId();
-    if ($groupId === null) {
-      $reply('⚠️ 内测 API 领取暂未开放，请等群公告。');
-      return true;
-    }
-    $inGroup = $this->isChatMember($groupId, $telegramId);
-    if ($inGroup === null) {
-      $reply('⚠️ 暂时无法确认你是否已加入群组，请稍后再试；一直不行请联系管理员。');
-      return true;
-    }
-    if (!$inGroup) {
-      $reply('💬 内测 API 只发给群成员：先加入我们的用户群，完成入群验证后再私聊发送「' . $claim->keyword() . '」领取。');
-      return true;
-    }
-    // 在群里但还没完成入群验证（待验证名单里、被禁言中）：先验证
-    foreach (TelegramGroupGuard::pendingVerifyForUser($telegramId) as $entry) {
-      if ((int) ($entry['chat_id'] ?? 0) === $groupId) {
-        $reply('🔐 你还没完成入群验证：私聊发送你的订阅链接（或 /bind + 订阅链接）验证通过后，再发送「' . $claim->keyword() . '」领取。订阅链接只私聊发，不要发到群里。');
-        return true;
-      }
-    }
-
-    $result = $claim->claim($telegramId);
-    if ($result === null) {
-      $reply('😢 本轮内测 API 已经发完了（先到先得、领完即止），下一轮发放时间看群公告。');
-      return true;
-    }
-    $reply($claim->claimMessage($result['claim'], $result['created']));
+    $replyTo = $isPrivate ? null : ((int) ($msg->message_id ?? 0) ?: null);
+    $this->telegramService->sendMessage((int) $msg->chat_id, '星屿API已正式上线，地址https://api.xingyu350.com ，现在注册即送免费额度。', '', $replyTo);
     return true;
   }
 
