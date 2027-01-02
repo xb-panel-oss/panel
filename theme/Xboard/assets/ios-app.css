@@ -3316,6 +3316,17 @@ html.dark .sl-tgp-text code, html.dark .sl-tgp-btn.is-ghost, html.dark .sl-tgp-n
 .sl-tp-upgrade button { flex: none; }
 .sl-tp-entry { display: flex; align-items: center; gap: 12px; }
 .sl-tp-usage.is-ok .sl-tp-bar i { background: var(--ios-accent); }
+.sl-tp-empty .ios-btn { display: flex; margin: 16px auto 0; }
+/* 左侧菜单的整页：电脑端左选包、右付款；手机端上下排 */
+.sl-tp-page { display: grid; gap: 14px; }
+.sl-tp-page .sl-tp-usage { background: var(--ios-surface); box-shadow: var(--ios-shadow); }
+.sl-tp-page .sl-tp-pending { margin: 0 0 14px; }
+.sl-tp-pay .sl-agree { margin-bottom: 10px; }
+@media (min-width: 1100px) {
+  .sl-tp-page:has(.sl-tp-side) { grid-template-columns: minmax(0, 1fr) 380px; align-items: start; gap: 20px; }
+  .sl-tp-side { position: sticky; top: 84px; }
+}
+body > .sl-onotice { position: fixed; z-index: 120; }
 /* 订阅卡四个按钮：手机上两行两列，免得最后一个单独掉一行 */
 @media (max-width: 480px) { .sl-wallet-btns.is-four > .ios-btn { flex: 1 1 calc(50% - 4px); } }
 

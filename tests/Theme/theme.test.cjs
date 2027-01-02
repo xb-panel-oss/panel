@@ -415,6 +415,56 @@ test('order is created directly when the order notice is turned off', async () =
   } finally { dom.window.close(); }
 });
 
+const packMocks = (over = {}) => checkoutMocks({
+  'user/getSubscribe': { plan_id: 1, plan: { id: 1, name: '标准' }, transfer_enable: 100 * 1073741824, u: 0, d: 90 * 1073741824, traffic_pack: { enabled: true, can_buy: true, remaining: 0 } },
+  'user/traffic-pack/fetch': { can_buy: true, reason: null, remaining: 0, balance: 0, packs: [{ id: 3, name: '小包', traffic_gb: 10, price: 488, original_price: 488 }, { id: 4, name: '大包', traffic_gb: 30, price: 1188, original_price: 1188 }] },
+  'user/traffic-pack/save': 'PACK1',
+  'user/order/fetch': [],
+  ...over
+});
+
+test('traffic pack page is always in the sidebar and can place an order', async () => {
+  const { dom, calls } = await mountSpa('#/traffic-pack', packMocks());
+  try {
+    const doc = dom.window.document;
+    await tick();
+    assert.ok(doc.querySelector('.sl-sidebar [data-nav="traffic-pack"]').classList.contains('is-active'));
+    assert.equal(doc.querySelectorAll('#sl-tp-page [data-tp]').length, 2);
+    doc.querySelector('[data-tp="4"]').click();
+    assert.match(doc.getElementById('sl-order-submit').textContent, /30 GB/);
+    doc.getElementById('sl-order-submit').click();
+    await tick();
+    assert.equal(hits(calls, 'user/traffic-pack/save'), 0);
+    // 须知全文盖在整页上，确认后等于勾上
+    doc.getElementById('sl-agree-more').click();
+    doc.getElementById('sl-onotice-ok').click();
+    assert.equal(doc.getElementById('sl-agree').checked, true);
+    doc.getElementById('sl-order-submit').click();
+    await tick();
+    assert.equal(hits(calls, 'user/traffic-pack/save'), 1);
+    assert.ok(hits(calls, 'user/order/detail?trade_no=PACK1') > 0);
+  } finally { dom.window.close(); }
+});
+
+test('traffic pack page explains why it cannot be bought, and the menu hides only when the feature is off', async () => {
+  const blocked = { can_buy: false, reason: '当前没有有效套餐，请先购买或续费套餐', remaining: 0, balance: 0, packs: [] };
+  const a = await mountSpa('#/traffic-pack', packMocks({ 'user/getSubscribe': { plan_id: null, traffic_pack: { enabled: true, can_buy: false, remaining: 0 } }, 'user/traffic-pack/fetch': blocked }));
+  try {
+    const doc = a.dom.window.document;
+    await tick();
+    assert.ok(doc.querySelector('.sl-sidebar [data-nav="traffic-pack"]'));
+    assert.match(doc.getElementById('sl-tp-page').textContent, /当前没有有效套餐/);
+    assert.equal(doc.getElementById('sl-order-submit'), null);
+    doc.getElementById('sl-tp-plans').click();
+    assert.match(a.dom.window.location.hash, /plan/);
+  } finally { a.dom.window.close(); }
+  const b = await mountSpa('#/profile', packMocks({ 'user/getSubscribe': { plan_id: 1, plan: { id: 1, name: '标准' }, traffic_pack: { enabled: false, can_buy: false, remaining: 0 } } }));
+  try {
+    await tick();
+    assert.equal(b.dom.window.document.querySelector('[data-nav="traffic-pack"]'), null);
+  } finally { b.dom.window.close(); }
+});
+
 test('checkout shows the fee in the total and skips methods over their limit', async () => {
   const { dom } = await mountSpa('#/plan/1', checkoutMocks());
   try {

@@ -4,7 +4,6 @@ namespace Tests\Unit\Plugins;
 
 use App\Models\TelegramApiClaim;
 use App\Services\TelegramApiClaimService;
-use App\Services\TelegramGroupGuard;
 use App\Services\TelegramService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -17,8 +16,6 @@ require_once dirname(__DIR__, 3) . '/plugins-core/Telegram/Plugin.php';
 class FakeApiClaimTelegramService extends TelegramService
 {
     public array $sent = [];
-    /** @var array<string, string> "chat:user" => status；没配的按 member */
-    public array $status = [];
 
     public function __construct()
     {
@@ -28,22 +25,11 @@ class FakeApiClaimTelegramService extends TelegramService
     {
         $this->sent[] = compact('chatId', 'text', 'parseMode', 'replyToMessageId');
     }
-
-    public function getChatMember(int|string $chatId, int $userId): object
-    {
-        $status = $this->status["{$chatId}:{$userId}"] ?? 'member';
-        return (object) ['result' => (object) ['status' => $status, 'is_member' => false]];
-    }
-
-    public function lastText(): string
-    {
-        return (string) (end($this->sent)['text'] ?? '');
-    }
 }
 
 /**
- * 群友私聊「领取API」领内测 Key：已验证群成员一人一份，
- * Key 只私聊发；重复领取发回原来那份；池子发完有明确回复。
+ * 内测 API 领取已下线，机器人只回复正式上线文案；
+ * 发放逻辑（一人一份、重复领取发回原来那份、池子发完返回空）还留在服务里。
  */
 class TelegramApiClaimTest extends TestCase
 {
@@ -95,66 +81,35 @@ class TelegramApiClaimTest extends TestCase
         TelegramApiClaimService::importPool($pool);
     }
 
-    public function test_verified_member_claims_one_key_privately(): void
+    /** 内测领取已下线：不管私聊还是群里，都只回复正式上线文案，不再发 Key */
+    public function test_claim_is_retired_and_replies_launch_notice(): void
     {
         $this->seedPool(2);
 
         $this->assertTrue($this->plugin->handleApiClaim($this->msg(1001, '领取API')));
+        $this->assertTrue($this->plugin->handleApiClaim($this->msg(1002, '领取API', false)));
+        $this->assertFalse($this->plugin->handleApiClaim($this->msg(1003, '这个API怎么用')));
 
-        $text = $this->fake->lastText();
-        $this->assertStringContainsString('sk-test-1', $text);
-        $this->assertStringContainsString('https://api-8f3k.sp1128.top/v1', $text);
-        $this->assertStringContainsString('https://ccswitch.io/zh/', $text);
-        $this->assertStringContainsString('推荐用 luna', $text);
-        $this->assertSame(1001, $this->fake->sent[0]['chatId']);
-        $this->assertSame(1001, TelegramApiClaim::where('api_key', 'sk-test-1')->value('telegram_id'));
-        $this->assertSame(1, (new TelegramApiClaimService())->remaining());
-    }
-
-    public function test_repeat_claim_returns_same_key_without_consuming_pool(): void
-    {
-        $this->seedPool(2);
-        $this->plugin->handleApiClaim($this->msg(1001, '领取API'));
-        Cache::flush(); // 跳过冷却
-        $this->plugin->handleApiClaim($this->msg(1001, '领取API'));
-
-        $this->assertStringContainsString('已经领取过', $this->fake->lastText());
-        $this->assertStringContainsString('sk-test-1', $this->fake->lastText());
-        $this->assertSame(1, (new TelegramApiClaimService())->remaining());
-        $this->assertSame(1, TelegramApiClaim::whereNotNull('telegram_id')->count());
-    }
-
-    public function test_exhausted_pool_replies_sold_out(): void
-    {
-        $this->seedPool(1);
-        $this->plugin->handleApiClaim($this->msg(1001, '领取API'));
-        $this->plugin->handleApiClaim($this->msg(1002, '领取API'));
-
-        $this->assertStringContainsString('已经发完了', $this->fake->lastText());
-        $this->assertStringNotContainsString('sk-test-', $this->fake->lastText());
-    }
-
-    public function test_non_member_and_pending_verify_are_rejected(): void
-    {
-        $this->seedPool(2);
-        $this->fake->status[self::GROUP . ':2001'] = 'left';
-        $this->plugin->handleApiClaim($this->msg(2001, '领取API'));
-        $this->assertStringContainsString('只发给群成员', $this->fake->lastText());
-
-        TelegramGroupGuard::addPendingVerify(self::GROUP, 2002);
-        $this->plugin->handleApiClaim($this->msg(2002, '领取API'));
-        $this->assertStringContainsString('还没完成入群验证', $this->fake->lastText());
-
+        $this->assertSame([1001, self::GROUP], array_column($this->fake->sent, 'chatId'));
+        $this->assertSame([null, 88], array_column($this->fake->sent, 'replyToMessageId'));
+        foreach ($this->fake->sent as $sent) {
+            $this->assertStringContainsString('已正式上线', $sent['text']);
+            $this->assertStringNotContainsString('sk-test-', $sent['text']);
+        }
         $this->assertSame(2, (new TelegramApiClaimService())->remaining());
     }
 
-    public function test_group_message_only_guides_to_private_chat(): void
+    public function test_service_gives_one_key_per_person_until_pool_is_empty(): void
     {
         $this->seedPool(1);
-        $this->assertTrue($this->plugin->handleApiClaim($this->msg(1001, '领取API', false)));
-        $this->assertStringContainsString('私聊', $this->fake->lastText());
-        $this->assertStringNotContainsString('sk-test-', $this->fake->lastText());
-        $this->assertSame(1, (new TelegramApiClaimService())->remaining());
+        $service = new TelegramApiClaimService();
+
+        $first = $service->claim(1001);
+        $this->assertSame(['sk-test-1', true], [$first['claim']->api_key, $first['created']]);
+        $again = $service->claim(1001);
+        $this->assertSame(['sk-test-1', false], [$again['claim']->api_key, $again['created']]);
+        $this->assertNull($service->claim(1002));
+        $this->assertSame(1, TelegramApiClaim::whereNotNull('telegram_id')->count());
     }
 
     public function test_keyword_matching_is_whole_sentence(): void

@@ -1358,6 +1358,7 @@
     if (route === 'ticket') return state.tickets != null;
     if (route === 'invite') return !!(state.sub && state.invite && state.inviteDetails);
     if (route === 'traffic') return !!(state.sub && state.trafficLogs);
+    if (route === 'traffic-pack') return !!(state.sub && state.trafficPack);
     if (route === 'knowledge') return state.knowledge != null;
     if (route === 'activity') return state.activities != null;
     if (route === 'lottery') return state.lottery != null;
@@ -1432,6 +1433,10 @@
         loadDashboardData(false),
         api('user/stat/getTrafficLog').then(function (r) { state.trafficLogs = Array.isArray(r.data) ? r.data : []; })
       ]);
+    }
+    if (route === 'traffic-pack') {
+      var tp = state.trafficPack || {};
+      return loadTrafficPack(tp, true).then(function () { state.trafficPack = tp; });
     }
     if (route === 'activity') {
       return Promise.all([
@@ -1916,7 +1921,7 @@
         '<button type="button" class="sl-agree-more" id="sl-agree-more">查看须知</button>' +
       '</div>';
   }
-  function bindAgreeRow(root, text, onChange) {
+  function bindAgreeRow(root, text, onChange, noticeHost) {
     var box = root.querySelector('#sl-agree');
     if (!box) return;
     box.addEventListener('change', function () {
@@ -1924,7 +1929,7 @@
       onChange(box.checked);
     });
     root.querySelector('#sl-agree-more').addEventListener('click', function () {
-      openOrderNotice(root, text, function () {
+      openOrderNotice(noticeHost || root, text, function () {
         var cur = root.querySelector('#sl-agree');
         if (cur) cur.checked = true;
         var row = root.querySelector('#sl-agree-row');
@@ -2594,32 +2599,44 @@
     return plan || '订阅订单';
   }
 
-  // 流量加油包：有效套餐随时可按 GB 买。下单后走和套餐一样的订单支付弹窗
-  function openTrafficPackSheet() {
-    var data = null;
-    var picked = null;
-    var pending = null;
-    var noticeText = null;
-    var agreed = false;
-    openSheet('流量加油包', '<div class="sl-muted" style="text-align:center;padding:24px">正在加载加油包...</div>');
-    var root = document.getElementById('sl-sheet-backdrop');
+  // 流量加油包：有效套餐随时可按 GB 买。下单后走和套餐一样的订单支付弹窗。
+  // 左侧菜单的整页和各处「买加油包」弹窗共用下面这套，st 存数据和选择：{ data, picked, pending, noticeText, agreed }
+  function loadTrafficPack(st, withPending) {
+    loadOrderNotice().then(function (text) { st.noticeText = text || ''; if (st.onNotice) st.onNotice(); }).catch(function () {});
+    return Promise.all([
+      api('user/traffic-pack/fetch'),
+      api('user/getSubscribe'),
+      withPending ? api('user/order/fetch?status=0').catch(function () { return { data: [] }; }) : null
+    ]).then(function (res) {
+      state.sub = res[1].data;
+      var data = res[0].data || {};
+      data.packs = Array.isArray(data.packs) ? data.packs : [];
+      st.data = data;
+      if (res[2]) st.pending = (res[2].data || [])[0] || null;
+      if (data.packs.some(function (p) { return p.id === st.picked; })) return;
+      var f = trafficForecast();
+      var best = f && data.packs.find(function (p) { return p.id === Number(f.pack_id); });
+      st.picked = best ? best.id : data.packs.length ? data.packs[0].id : null;
+    });
+  }
 
-    function alive() { return !!root && document.body.contains(root); }
-    function pack() { return data.packs.find(function (p) { return p.id === picked; }); }
+  // ui.root 事件绑定范围；ui.alive() 是否还在页面上；ui.show(parts) 把各块内容摆进页面或弹窗；ui.reload 下单后刷新
+  function trafficPackPicker(st, ui) {
+    var root = ui.root;
+    function pack() { return st.data.packs.find(function (p) { return p.id === st.picked; }); }
 
     function paint() {
-      if (!alive()) return;
+      if (!ui.alive()) return;
+      var data = st.data;
       var s = state.sub || {};
       var used = (Number(s.u) || 0) + (Number(s.d) || 0);
       var total = Number(s.transfer_enable) || 0;
       var pct = total > 0 ? Math.min(100, used / total * 100) : 0;
-      var body = root.querySelector('.ios-sheet-body');
-      var sheet = root.querySelector('.ios-sheet');
-      var foot = sheet.querySelector('.ios-sheet-foot');
       var f = trafficForecast();
       var lacking = !!f && (f.level === 'short' || f.level === 'out');
       var suggest = lacking ? Number(f.pack_id) : 0;
-      var usage =
+      var ps = planState();
+      var usage = ps !== 'ok' ? '' :
         '<div class="sl-tp-usage' + (pct >= 100 ? ' is-out' : lacking || pct >= 80 ? '' : ' is-ok') + '">' +
           '<div class="sl-tp-usage-row"><span>本期剩余流量</span><b class="sl-tabular">' + gb(Math.max(0, total - used)) + '</b></div>' +
           '<div class="sl-tp-bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
@@ -2631,70 +2648,76 @@
               : f.end_at ? '按近期用量，本期流量够用，可以先不买' : '按近期用量，约 ' + forecastDay(f.run_out_at) + '用完') + '</span></div>' : '') +
         '</div>';
       if (!data.can_buy || !data.packs.length) {
-        body.innerHTML = usage + '<div class="sl-tp-empty">' + esc(data.reason || '当前套餐暂时没有可买的加油包') + '</div>';
-        if (foot) foot.remove();
+        ui.show({ usage: usage, empty: '<div class="sl-tp-empty">' + esc(data.reason || '当前套餐暂时没有可买的加油包') +
+          (ps === 'expired' && Number(data.remaining) > 0 ? '<br>加油包还剩 ' + gb(data.remaining) + '，续费后可以接着用' : '') +
+          (packOpen() ? '<button type="button" class="ios-btn ios-btn-primary ios-btn-sm" id="sl-tp-plans">' + (ps === 'expired' ? '去续费' : '去看套餐') + '</button>' : '') + '</div>' });
+        var plans = root.querySelector('#sl-tp-plans');
+        if (plans) plans.addEventListener('click', function () { navigate('plan'); });
         return;
       }
       var p = pack();
-      body.innerHTML = usage +
-        (lacking && f.over_packs ? '<div class="sl-tp-upgrade"><span>按近期用量，最大的加油包也不够用到' + (f.end_type === 'expire' ? '套餐到期' : '流量重置') + '，升级套餐可能更划算</span><button type="button" class="ios-btn ios-btn-tinted ios-btn-sm" id="sl-tp-upgrade">看套餐</button></div>' : '') +
-        '<div class="sl-tp-list" role="radiogroup" aria-label="选择加油包">' + data.packs.map(function (x) {
-          var on = x.id === picked;
-          return '<button type="button" role="radio" aria-checked="' + on + '" class="sl-tp-item' + (on ? ' is-on' : '') + '" data-tp="' + x.id + '">' +
-            '<span class="sl-tp-gb sl-tabular">' + esc(x.traffic_gb) + '<small>GB</small></span>' +
-            '<span class="sl-tp-info"><b>' + esc(x.name) + (x.id === suggest ? '<em class="sl-tp-tag">推荐</em>' : '') + '</b><small class="sl-tabular">约 ' + money2(Math.round(x.price / x.traffic_gb)) + ' / GB</small></span>' +
-            '<span class="sl-tp-price sl-tabular">' + (Number(x.original_price) > Number(x.price) ? '<del>' + money2(x.original_price) + '</del>' : '') + money2(x.price) + '</span>' +
-          '</button>';
-        }).join('') + '</div>' +
-        '<ul class="sl-tp-notes">' +
-          '<li>付款后马上到账，不用重新导入订阅</li>' +
-          '<li>先用套餐流量，再用加油包；没用完的下个周期接着用，用完为止</li>' +
-          '<li>不延长套餐时间；套餐到期后暂停使用，续费后恢复</li>' +
-        '</ul>' +
-        (pending ?
+      var deduct = Math.min(Number(data.balance) || 0, Number(p.price));
+      ui.show({
+        usage: usage,
+        list:
+          (lacking && f.over_packs ? '<div class="sl-tp-upgrade"><span>按近期用量，最大的加油包也不够用到' + (f.end_type === 'expire' ? '套餐到期' : '流量重置') + '，升级套餐可能更划算</span><button type="button" class="ios-btn ios-btn-tinted ios-btn-sm" id="sl-tp-upgrade">看套餐</button></div>' : '') +
+          '<div class="sl-tp-list" role="radiogroup" aria-label="选择加油包">' + data.packs.map(function (x) {
+            var on = x.id === st.picked;
+            return '<button type="button" role="radio" aria-checked="' + on + '" class="sl-tp-item' + (on ? ' is-on' : '') + '" data-tp="' + x.id + '">' +
+              '<span class="sl-tp-gb sl-tabular">' + esc(x.traffic_gb) + '<small>GB</small></span>' +
+              '<span class="sl-tp-info"><b>' + esc(x.name) + (x.id === suggest ? '<em class="sl-tp-tag">推荐</em>' : '') + '</b><small class="sl-tabular">约 ' + money2(Math.round(x.price / x.traffic_gb)) + ' / GB</small></span>' +
+              '<span class="sl-tp-price sl-tabular">' + (Number(x.original_price) > Number(x.price) ? '<del>' + money2(x.original_price) + '</del>' : '') + money2(x.price) + '</span>' +
+            '</button>';
+          }).join('') + '</div>',
+        notes:
+          '<ul class="sl-tp-notes">' +
+            '<li>付款后马上到账，不用重新导入订阅</li>' +
+            '<li>先用套餐流量，再用加油包；没用完的下个周期接着用，用完为止</li>' +
+            '<li>不延长套餐时间；套餐到期后暂停使用，续费后恢复</li>' +
+          '</ul>',
+        pending: st.pending ?
           '<div class="ios-card ios-card-pad sl-tp-pending">' +
             '<b>有一笔未付款的订单</b>' +
-            '<span class="sl-muted">' + esc(orderTitle(pending)) + ' · ' + money(pending.total_amount) + '，付款或取消后才能买加油包</span>' +
+            '<span class="sl-muted">' + esc(orderTitle(st.pending)) + ' · ' + money(st.pending.total_amount) + '，付款或取消后才能买加油包</span>' +
             '<button type="button" id="sl-tp-pending" class="ios-btn ios-btn-tinted ios-btn-sm">去处理</button>' +
-          '</div>' : '');
-      if (!foot) { foot = document.createElement('div'); foot.className = 'ios-sheet-foot'; sheet.appendChild(foot); }
-      var deduct = Math.min(Number(data.balance) || 0, Number(p.price));
-      foot.innerHTML = agreeRowHtml(noticeText, agreed) +
-        '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px">' +
-          '<div style="min-width:0"><div class="sl-muted" style="font-size:11.5px">' + (deduct > 0 ? '余额抵扣 ' + money2(deduct) + '，应付' : '应付金额') + '</div>' +
-            '<strong class="sl-tabular" style="font-size:22px;color:var(--ios-accent)">' + money2(p.price - deduct) + '</strong></div>' +
-          '<button type="button" id="sl-order-submit" class="ios-btn ios-btn-primary" style="flex:1;max-width:240px">购买 ' + esc(p.traffic_gb) + ' GB</button>' +
-        '</div>';
+          '</div>' : '',
+        foot: agreeRowHtml(st.noticeText, st.agreed) +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px">' +
+            '<div style="min-width:0"><div class="sl-muted" style="font-size:11.5px">' + (deduct > 0 ? '余额抵扣 ' + money2(deduct) + '，应付' : '应付金额') + '</div>' +
+              '<strong class="sl-tabular" style="font-size:22px;color:var(--ios-accent)">' + money2(p.price - deduct) + '</strong></div>' +
+            '<button type="button" id="sl-order-submit" class="ios-btn ios-btn-primary" style="flex:1;max-width:240px">购买 ' + esc(p.traffic_gb) + ' GB</button>' +
+          '</div>'
+      });
 
-      body.querySelectorAll('[data-tp]').forEach(function (el) {
+      root.querySelectorAll('[data-tp]').forEach(function (el) {
         el.addEventListener('click', function () {
-          picked = Number(el.getAttribute('data-tp'));
+          st.picked = Number(el.getAttribute('data-tp'));
           paint();
-          var cur = root.querySelector('[data-tp="' + picked + '"]');
+          var cur = root.querySelector('[data-tp="' + st.picked + '"]');
           if (cur) cur.focus({ preventScroll: true });
         });
       });
-      var up = body.querySelector('#sl-tp-upgrade');
+      var up = root.querySelector('#sl-tp-upgrade');
       if (up) up.addEventListener('click', function () { navigate('plan'); });
-      var pend = body.querySelector('#sl-tp-pending');
-      if (pend) pend.addEventListener('click', function () { openOrderDetailSheet(pending.trade_no); });
-      bindAgreeRow(root, noticeText, function (v) { agreed = v; });
-      var submit = foot.querySelector('#sl-order-submit');
+      var pend = root.querySelector('#sl-tp-pending');
+      if (pend) pend.addEventListener('click', function () { openOrderDetailSheet(st.pending.trade_no); });
+      bindAgreeRow(root, st.noticeText, function (v) { st.agreed = v; }, ui.noticeHost);
+      var submit = root.querySelector('#sl-order-submit');
       submit.addEventListener('click', function () {
-        if (noticeText === null) {
+        if (st.noticeText == null) {
           submit.disabled = true;
           loadOrderNotice().then(function (text) {
-            noticeText = text || '';
-            if (!alive()) return;
+            st.noticeText = text || '';
+            if (!ui.alive()) return;
             paint();
-            if (noticeText) nudgeAgree(root); else buy(foot.querySelector('#sl-order-submit'));
+            if (st.noticeText) nudgeAgree(root); else buy(root.querySelector('#sl-order-submit'));
           }).catch(function (e) {
             submit.disabled = false;
             toast((e && e.message) || '购买须知加载失败，请重试', true);
           });
           return;
         }
-        if (noticeText && !agreed) { nudgeAgree(root); return; }
+        if (st.noticeText && !st.agreed) { nudgeAgree(root); return; }
         buy(submit);
       });
     }
@@ -2702,30 +2725,69 @@
     function buy(btn) {
       btn.disabled = true;
       btn.textContent = '创建订单中...';
-      api('user/traffic-pack/save', { method: 'POST', body: { pack_id: picked } }).then(function (r) {
+      api('user/traffic-pack/save', { method: 'POST', body: { pack_id: st.picked } }).then(function (r) {
         state.orders = null;
-        if (alive()) openOrderDetailSheet(r.data);
+        st.agreed = false;
+        if (ui.alive()) openOrderDetailSheet(r.data);
+        if (ui.reload) ui.reload();
       }).catch(function (e) {
         toast(e.message, true);
         // 多半是有未付款订单挡住了，查出来给个入口
-        api('user/order/fetch?status=0').then(function (ord) { pending = (ord.data || [])[0] || null; })
+        api('user/order/fetch?status=0').then(function (ord) { st.pending = (ord.data || [])[0] || null; })
           .catch(function () {}).then(paint);
       });
     }
 
-    loadOrderNotice().then(function (text) { noticeText = text || ''; if (data) paint(); }).catch(function () {});
-    Promise.all([api('user/traffic-pack/fetch'), api('user/getSubscribe')]).then(function (res) {
-      state.sub = res[1].data;
-      data = res[0].data || {};
-      data.packs = Array.isArray(data.packs) ? data.packs : [];
-      var f = trafficForecast();
-      var best = f && data.packs.find(function (p) { return p.id === Number(f.pack_id); });
-      picked = best ? best.id : data.packs.length ? data.packs[0].id : null;
-      paint();
-    }).catch(function (e) {
+    st.onNotice = function () { if (st.data) paint(); };
+    return paint;
+  }
+
+  function openTrafficPackSheet() {
+    openSheet('流量加油包', '<div class="sl-muted" style="text-align:center;padding:24px">正在加载加油包...</div>');
+    var root = document.getElementById('sl-sheet-backdrop');
+    function alive() { return !!root && document.body.contains(root); }
+    var st = {};
+    var paint = trafficPackPicker(st, {
+      root: root,
+      alive: alive,
+      show: function (h) {
+        var sheet = root.querySelector('.ios-sheet');
+        var foot = sheet.querySelector('.ios-sheet-foot');
+        root.querySelector('.ios-sheet-body').innerHTML = h.usage + (h.empty || h.list + h.notes + h.pending);
+        if (!h.foot) { if (foot) foot.remove(); return; }
+        if (!foot) { foot = document.createElement('div'); foot.className = 'ios-sheet-foot'; sheet.appendChild(foot); }
+        foot.innerHTML = h.foot;
+      }
+    });
+    loadTrafficPack(st).then(paint).catch(function (e) {
       toast(e.message, true);
       if (alive()) closeSheet();
     });
+  }
+
+  // 左侧菜单「流量加油包」整页：电脑端左边选包、右边付款，手机端上下排
+  function renderTrafficPack() {
+    return '<div class="sl-stack-col">' +
+        '<h2 class="sl-view-title" style="margin:0;font-size:22px;font-weight:700">流量加油包</h2>' +
+        '<div id="sl-tp-page" class="sl-tp-page"></div>' +
+      '</div>';
+  }
+  function bindTrafficPackPage() {
+    var root = document.getElementById('sl-tp-page');
+    var st = state.trafficPack;
+    if (!root || !st || !st.data) return;
+    trafficPackPicker(st, {
+      root: root,
+      noticeHost: document.body,
+      alive: function () { return document.body.contains(root); },
+      reload: function () { loadTrafficPack(st, true).then(function () { softRender('traffic-pack'); }).catch(function () {}); },
+      show: function (h) {
+        root.innerHTML = h.empty
+          ? '<div class="sl-tp-main">' + h.usage + '<div class="ios-card">' + h.empty + '</div></div>'
+          : '<div class="sl-tp-main">' + h.pending + h.usage + h.list + '</div>' +
+            '<div class="sl-tp-side"><div class="ios-card ios-card-pad sl-tp-pay">' + h.foot + '</div>' + h.notes + '</div>';
+      }
+    })();
   }
 
   // 订单弹窗。未付款：选支付方式 → 等待付款；已结束的订单只看详情。
@@ -2913,8 +2975,8 @@
                 clearPayingKey();
                 state.orders = null;
                 closeSheet();
-                // 商店页和订单页都会显示未付款订单
-                if (state.route === 'order' || state.route === 'plan') loadRouteData(state.route).then(render);
+                // 商店页、订单页和加油包页都会显示未付款订单
+                if (state.route === 'order' || state.route === 'plan' || state.route === 'traffic-pack') loadRouteData(state.route).then(render);
               });
             });
           });
@@ -3880,6 +3942,9 @@
 
   // 当前套餐有加油包可买：随时能买，入口一直显示
   function canBuyPack(s) { return !!(s && s.traffic_pack && s.traffic_pack.can_buy); }
+
+  // 后台关掉加油包后，左侧菜单和「我的」里的入口一起隐藏
+  function packOpen() { return ((state.sub || {}).traffic_pack || {}).enabled !== false; }
 
   // 预计用完的日子：今天 / 明天 / 1 月 5 日
   function forecastDay(ts) {
@@ -5612,6 +5677,7 @@
     var pendingCount = Array.isArray(state.stat) ? Number(state.stat[0]) || 0 : 0;
     var inviteCount = (state.invite && Array.isArray(state.invite.stat)) ? state.invite.stat[0] : (Array.isArray(state.stat) ? state.stat[2] : 0);
     // 「余额充值」行右侧只放最低一档赠送，长了会挤掉标题
+    var packLeft = Number(((state.sub || {}).traffic_pack || {}).remaining) || 0;
     var rcPromo = rechargeOn() ? rechargeBonusText({ bonus: (state.recharge.bonus || []).slice(0, 1) }) : '';
 
     return (
@@ -5637,6 +5703,7 @@
         '<div><div class="ios-section-title">常用</div><div class="ios-group">' +
           profileRow('data-api-go', 'var(--ios-accent)', ICONS.spark, '星屿 API', '<span class="sl-row-val">一键登录</span>') +
           profileRow('data-nav="order"', 'var(--ios-accent)', ICONS.receipt, '我的订单', pendingCount ? '<span class="sl-row-val is-warn">' + pendingCount + ' 笔待支付</span>' : '') +
+          (packOpen() ? profileRow('data-nav="traffic-pack"', 'var(--ios-orange)', ICONS.bolt, '流量加油包', packLeft > 0 ? '<span class="sl-row-val sl-tabular">剩 ' + gb(packLeft) + '</span>' : '') : '') +
           profileRow('data-nav="activity"', '#b8533b', ICONS.star, '活动中心', activityList().some(function (a) { return activityStatus(a) === 'ongoing'; }) ? '<span class="sl-row-val">' + activityList().filter(function (a) { return activityStatus(a) === 'ongoing'; }).length + ' 个进行中</span>' : '') +
           profileRow('data-nav="invite"', 'var(--ios-green)', ICONS.gift, '邀请返佣与提现') +
           (rechargeOn() ? profileRow('data-recharge', '#0f9d58', ICONS.yuan, '余额充值', rcPromo ? '<span class="sl-row-val is-ok">' + esc(rcPromo) + '</span>' : '') : '') +
@@ -7902,7 +7969,7 @@
 
   /* -------------------- Shell & Liquid Glass Draggable Dock -------------------- */
   // 二级页 → 返回目标（手机端顶栏显示「‹ 目标页名」，没有站内历史时直接跳过去）
-  var SUB_ROUTES = { scale: 'profile', devices: 'profile', order: 'profile', invite: 'profile', traffic: 'dashboard', knowledge: 'profile', activity: 'dashboard', lottery: 'activity', campaign: 'dashboard' };
+  var SUB_ROUTES = { scale: 'profile', devices: 'profile', order: 'profile', invite: 'profile', traffic: 'dashboard', 'traffic-pack': 'profile', knowledge: 'profile', activity: 'dashboard', lottery: 'activity', campaign: 'dashboard' };
 
   function pageTitle(route) {
     var map = {
@@ -7913,6 +7980,7 @@
       ticket: '我的工单',
       invite: '我的邀请',
       traffic: '流量明细',
+      'traffic-pack': '流量加油包',
       knowledge: '使用文档',
       devices: '登录设备',
       scale: '用户规模',
@@ -7952,6 +8020,7 @@
             navItem('knowledge', '使用文档', 'book') +
             '<div class="sl-nav-group">订阅与节点</div>' +
             navItem('plan', '购买订阅', 'bag') +
+            (packOpen() ? navItem('traffic-pack', '流量加油包', 'bolt') : '') +
             navItem('node', '节点状态', 'globe', onlineNodes != null ? onlineNodes + ' 在线' : null) +
             navItem('order', '我的订单', 'receipt') +
             '<div class="sl-nav-group">账户与支持</div>' +
@@ -8200,6 +8269,7 @@
     else if (state.route === 'ticket') bodyHtml = renderTickets();
     else if (state.route === 'invite') bodyHtml = renderInvite();
     else if (state.route === 'traffic') bodyHtml = renderTraffic();
+    else if (state.route === 'traffic-pack') bodyHtml = renderTrafficPack();
     else if (state.route === 'knowledge') bodyHtml = renderKnowledge();
     else if (state.route === 'activity') bodyHtml = renderActivities();
     else if (state.route === 'lottery') bodyHtml = renderLottery();
@@ -8732,6 +8802,7 @@
     document.querySelectorAll('[data-traffic-pack]').forEach(function (el) {
       el.addEventListener('click', openTrafficPackSheet);
     });
+    bindTrafficPackPage();
 
     // Profile
     document.querySelectorAll('[data-recharge]').forEach(function (el) {

@@ -63,6 +63,7 @@ class TrafficPackService
     public static function summary(User $user): array
     {
         return [
+            'enabled' => (bool) self::settings()['enable'],
             'can_buy' => self::blockReason($user) === null && self::packsFor($user)->isNotEmpty(),
             'remaining' => self::remaining($user),
         ];

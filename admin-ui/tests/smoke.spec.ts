@@ -1475,7 +1475,7 @@ test('优惠券效果、月度报表导出 CSV @mobile', async ({ page }) => {
   await page.goto('/assets/admin-next/#/analytics');
   await expect(page.getByText('月度报表')).toBeVisible();
   const year = Number(new Intl.DateTimeFormat('en', { timeZone: 'Asia/Shanghai', year: 'numeric' }).format(new Date()));
-  await expect(page.getByText(`${year}-01`, { exact: true })).toBeVisible();
+  await expect(page.locator('.monthly').getByText(`${year}-01`, { exact: true })).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出 CSV' }).click();
   const file = await download;

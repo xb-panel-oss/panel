@@ -211,6 +211,7 @@ class TrafficPackTest extends TestCase
         $this->getJson('/api/v1/user/traffic-pack/fetch')->assertOk()
             ->assertJsonPath('data.can_buy', true)->assertJsonPath('data.packs.0.price', 1188);
         $this->getJson('/api/v1/user/getSubscribe')->assertOk()->assertJsonPath('data.traffic_pack.can_buy', true)
+            ->assertJsonPath('data.traffic_pack.enabled', true)
             ->assertJsonPath('data.traffic_forecast.level', 'unknown');
         $no = $this->postJson('/api/v1/user/traffic-pack/save', ['pack_id' => $this->pack->id])->assertOk()->json('data');
         $this->getJson('/api/v1/user/order/detail?trade_no=' . $no)->assertOk()

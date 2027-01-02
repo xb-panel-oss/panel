@@ -100,7 +100,7 @@ let packBytes = 0;
 if (packUsed) { user.u = 0; user.d = user.transfer_enable * packUsed / 100; }
 const packInfo = () => {
   const used = user.u + user.d;
-  return { can_buy: true, remaining: Math.max(0, Math.min(packBytes, user.transfer_enable - used)) };
+  return { enabled: true, can_buy: true, remaining: Math.max(0, Math.min(packBytes, user.transfer_enable - used)) };
 };
 const packForecast = () => {
   const daily = Number(process.env.PACK_DAILY || 2) * gb, left = Math.max(0, user.transfer_enable - user.u - user.d);
